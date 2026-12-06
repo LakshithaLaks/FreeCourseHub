@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — About Us</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link">Courses</a>
+        <a href="./about.html" class="nav-link active">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero-section">
+      <div class="container">
+        <span class="pill-badge">About FreeCourse Hub</span>
+        <h1>Accessible Education Without Cost Barriers</h1>
+        <p class="hero-subtitle" style="max-width: 720px;">
+          FreeCourse Hub is built to help students and self-learners discover structured, zero-cost
+          courses across core computer science and technology disciplines—and study organized
+          chapter-wise learning notes directly inside one platform.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="about-grid">
+          <article class="card-panel">
+            <h2>Our Purpose</h2>
+            <p class="muted-text">
+              Finding beginner-friendly, reliable, and free learning paths can feel overwhelming.
+              FreeCourse Hub organizes courses by category, difficulty level, and duration so
+              learners can focus immediately on building practical skills.
+            </p>
+          </article>
+
+          <article class="card-panel">
+            <h2>How It Helps Learners</h2>
+            <ul class="clean-list muted-text">
+              <li>Browse structured courses across Web Development, Python, Java, AI, ML, Data Science, UI/UX, and Cybersecurity.</li>
+              <li>Search by course title and filter by subject category in seconds.</li>
+              <li>Inspect complete syllabi, learning objectives, and chapter notes without leaving the site.</li>
+            </ul>
+          </article>
+
+          <article class="card-panel">
+            <h2>Platform Architecture</h2>
+            <p class="muted-text">
+              Built for Internship Task 3 using HTML5, CSS3, and Vanilla JavaScript on the frontend,
+              backed by a Node.js and Express.js REST API connected to Supabase PostgreSQL.
+            </p>
+            <div style="margin-top: 1rem;">
+              <a href="./courses.html" class="btn btn-primary btn-sm">Explore Courses</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>&copy; 2026 FreeCourse Hub. Free learning platform powered by Express &amp; Supabase.</p>
+      <div class="footer-links">
+        <a href="./index.html" class="footer-link">Home</a>
+        <a href="./courses.html" class="footer-link">Courses</a>
+        <a href="./about.html" class="footer-link">About Us</a>
+        <a href="./contact.html" class="footer-link">Contact Us</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script>
+    window.AppUI.initThemeToggle();
+  </script>
+</body>
+</html>

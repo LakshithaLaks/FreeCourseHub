@@ -1,0 +1,167 @@
+{
+  "info": {
+    "name": "FreeCourse Hub REST API",
+    "_postman_id": "f4c8e2a1-7b2d-4c91-9b1f-3e5d7a8c9f01",
+    "description": "Postman collection for FreeCourse Hub platform-owned courses, weekly syllabi, and Supabase enrollments.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
+    { "key": "courseId", "value": "", "type": "string" },
+    { "key": "visitorId", "value": "visitor-postman-demo", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "health"]
+        }
+      }
+    },
+    {
+      "name": "2. Get All Courses",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.[0]?.id && !pm.collectionVariables.get('courseId')) {",
+              "  pm.collectionVariables.set('courseId', json.data[0].id);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/courses",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses"]
+        }
+      }
+    },
+    {
+      "name": "3. Create Course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.id) pm.collectionVariables.set('courseId', json.data.id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"course_name\": \"SQL and Relational Databases\",\n  \"domain\": \"Data Science\",\n  \"description\": \"Learn PostgreSQL tables, primary keys, foreign keys, and SQL queries.\",\n  \"duration_weeks\": 5,\n  \"certificate_available\": true,\n  \"course_image\": \"https://placehold.co/600x360/1d4ed8/ffffff.png?text=SQL+Databases\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/courses",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses"]
+        }
+      }
+    },
+    {
+      "name": "4. Get Course By ID",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses", "{{courseId}}"]
+        }
+      }
+    },
+    {
+      "name": "5. Get Course Weeks",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/courses/{{courseId}}/weeks",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses", "{{courseId}}", "weeks"]
+        }
+      }
+    },
+    {
+      "name": "6. Get Course Syllabus",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/courses/{{courseId}}/syllabus",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses", "{{courseId}}", "syllabus"]
+        }
+      }
+    },
+    {
+      "name": "7. Enroll Visitor in Course",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitor_id\": \"{{visitorId}}\",\n  \"course_id\": \"{{courseId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/enrollments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "enrollments"]
+        }
+      }
+    },
+    {
+      "name": "8. Get Visitor Enrollments",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/enrollments?visitor_id={{visitorId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "enrollments"],
+          "query": [{ "key": "visitor_id", "value": "{{visitorId}}" }]
+        }
+      }
+    },
+    {
+      "name": "9. Update Course",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"course_name\": \"SQL and Relational Databases (Updated)\",\n  \"domain\": \"Data Science\",\n  \"description\": \"Updated PostgreSQL tables, foreign keys, and query design.\",\n  \"duration_weeks\": 6,\n  \"certificate_available\": true,\n  \"course_image\": \"https://placehold.co/600x360/1d4ed8/ffffff.png?text=SQL+Databases\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses", "{{courseId}}"]
+        }
+      }
+    },
+    {
+      "name": "10. Delete Course",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "courses", "{{courseId}}"]
+        }
+      }
+    }
+  ]
+}

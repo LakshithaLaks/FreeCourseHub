@@ -1,0 +1,10 @@
+{
+  "name": "freecourse-hub-frontend",
+  "version": "1.0.0",
+  "description": "FreeCourse Hub static frontend demonstrating the Express + Supabase REST API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Course Syllabus</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link active">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <div class="workspace-topbar">
+          <a href="./courses.html" class="btn btn-outline btn-sm">&larr; Back to Courses</a>
+          <a href="./courses.html#enrolled-section" class="btn btn-secondary btn-sm">View Enrolled Courses</a>
+        </div>
+
+        <div id="enrolled-banner" class="form-success hidden" role="status" style="margin-bottom:1.25rem;"></div>
+
+        <div id="syllabus-loading" class="state-box" role="status">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Loading course syllabus...</p>
+        </div>
+
+        <div id="syllabus-error" class="error-banner hidden" role="alert">
+          <div>
+            <strong>Unable to load course syllabus</strong>
+            <p id="syllabus-error-text"></p>
+          </div>
+          <a href="./courses.html" class="btn btn-outline btn-sm">Return to Courses</a>
+        </div>
+
+        <div id="syllabus-content" class="hidden">
+          <!-- Course Header -->
+          <div class="card-panel syllabus-hero">
+            <div class="syllabus-image-wrap">
+              <img id="syllabus-course-image" src="" alt="" />
+              <span class="free-badge">FREE</span>
+            </div>
+
+            <div class="syllabus-info">
+              <div class="course-detail-badges">
+                <span id="syllabus-domain" class="domain-badge"></span>
+                <span id="syllabus-duration" class="duration-badge"></span>
+                <span id="syllabus-cert" class="cert-pill"></span>
+              </div>
+              <h1 id="syllabus-title" style="margin:0.25rem 0;"></h1>
+              <p id="syllabus-owner" class="course-provider"></p>
+              <p id="syllabus-description" class="detail-description" style="margin-top:0.65rem;"></p>
+
+              <div class="syllabus-actions">
+                <button type="button" id="syllabus-enroll-btn" class="btn btn-primary">
+                  Enroll Course
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Week-by-Week Syllabus -->
+          <div class="syllabus-weeks-header">
+            <div>
+              <h2>Course Syllabus</h2>
+              <p class="muted-text" id="syllabus-weeks-summary">Week-by-week topic breakdown</p>
+            </div>
+            <div class="toolbar-actions">
+              <button type="button" id="expand-all-btn" class="btn btn-outline btn-sm">Expand All</button>
+              <button type="button" id="collapse-all-btn" class="btn btn-outline btn-sm">Collapse All</button>
+            </div>
+          </div>
+
+          <div id="syllabus-weeks-empty" class="state-box hidden">
+            <h3>No weekly syllabus added yet</h3>
+            <p class="muted-text">Weekly topics for this course are not available in the database yet.</p>
+          </div>
+
+          <div id="syllabus-weeks-list" class="weeks-accordion"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>&copy; 2026 FreeCourse Hub. Free Online Course Enrollment Platform.</p>
+      <div class="footer-links">
+        <a href="./index.html" class="footer-link">Home</a>
+        <a href="./courses.html" class="footer-link">Courses</a>
+        <a href="./about.html" class="footer-link">About Us</a>
+        <a href="./contact.html" class="footer-link">Contact Us</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/syllabus.js"></script>
+</body>
+</html>

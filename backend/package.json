@@ -1,0 +1,25 @@
+{
+  "name": "freecourse-hub-backend",
+  "version": "1.0.0",
+  "description": "FreeCourse Hub REST API built with Node.js, Express, and Supabase PostgreSQL",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "express",
+    "rest-api",
+    "supabase",
+    "postgresql",
+    "freecourse-hub"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

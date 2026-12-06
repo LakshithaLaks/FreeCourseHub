@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Courses</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link active">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Enrolled Courses Section -->
+    <section id="enrolled-section" class="section section-alt">
+      <div class="container">
+        <div class="section-header-row">
+          <div>
+            <h2>Enrolled Courses <span id="enrolled-count-badge" class="domain-badge">0</span></h2>
+            <p class="muted-text">
+              Courses you enroll in are saved in Supabase. Click any enrolled course to open its weekly syllabus.
+            </p>
+          </div>
+        </div>
+
+        <div id="enrolled-empty" class="state-box">
+          <p class="muted-text" style="margin:0;">
+            You have not enrolled in any courses yet. Click <strong>Enroll Course</strong> on any course below to get started.
+          </p>
+        </div>
+
+        <div id="enrolled-grid" class="courses-grid hidden"></div>
+      </div>
+    </section>
+
+    <!-- Available Course Catalog -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header-row">
+          <div>
+            <h1>Available Free Courses</h1>
+            <p class="muted-text">
+              Browse free courses fetched from Supabase. Search by title or filter by domain.
+            </p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="refresh-courses-btn" class="btn btn-outline">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Search & Domain Filter -->
+        <div class="filter-bar">
+          <div class="filter-group">
+            <label for="search-input">Search courses by title</label>
+            <input
+              type="search"
+              id="search-input"
+              placeholder="e.g., Python, Web Design, Java..."
+              autocomplete="off"
+            />
+          </div>
+          <div class="filter-group">
+            <label for="domain-filter">Filter by domain</label>
+            <select id="domain-filter">
+              <option value="all">All Domains</option>
+              <option value="Web Development">Web Development</option>
+              <option value="Python">Python</option>
+              <option value="Java">Java</option>
+              <option value="Artificial Intelligence">Artificial Intelligence</option>
+              <option value="Machine Learning">Machine Learning</option>
+              <option value="Data Science">Data Science</option>
+              <option value="UI/UX Design">UI/UX Design</option>
+              <option value="Cybersecurity">Cybersecurity</option>
+            </select>
+          </div>
+          <div class="filter-results-meta">
+            <span id="results-count-label" class="muted-text">Loading courses...</span>
+          </div>
+        </div>
+
+        <div id="enrollment-feedback" class="form-success hidden" role="status" style="margin-bottom:1.25rem;"></div>
+
+        <!-- Loading -->
+        <div id="courses-loading" class="state-box hidden" role="status" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Loading courses from Supabase...</p>
+        </div>
+
+        <!-- Error -->
+        <div id="courses-error" class="error-banner hidden" role="alert">
+          <div>
+            <strong>Unable to load courses</strong>
+            <p id="courses-error-text"></p>
+          </div>
+          <button type="button" id="retry-fetch-btn" class="btn btn-outline btn-sm">
+            Try Again
+          </button>
+        </div>
+
+        <!-- Empty -->
+        <div id="courses-empty" class="state-box hidden">
+          <h3>No courses found</h3>
+          <p class="muted-text">
+            No courses match your search or selected domain.
+          </p>
+          <button type="button" id="clear-filters-btn" class="btn btn-outline btn-sm">
+            Clear Filters
+          </button>
+        </div>
+
+        <!-- Course Grid -->
+        <div id="courses-grid" class="courses-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>&copy; 2026 FreeCourse Hub. Free Online Course Enrollment Platform.</p>
+      <div class="footer-links">
+        <a href="./index.html" class="footer-link">Home</a>
+        <a href="./courses.html" class="footer-link">Courses</a>
+        <a href="./about.html" class="footer-link">About Us</a>
+        <a href="./contact.html" class="footer-link">Contact Us</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/courses.js"></script>
+</body>
+</html>

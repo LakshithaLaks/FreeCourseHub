@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Contact Us</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link active">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container contact-grid">
+        <div>
+          <span class="pill-badge">Get in Touch</span>
+          <h1>Contact Us</h1>
+          <p class="muted-text">
+            Have a question, course suggestion, or feedback about FreeCourse Hub? Fill out the
+            form and your message will be validated and saved via the Express API into Supabase.
+          </p>
+          <div class="card-panel" style="margin-top: 1.25rem;">
+            <h3>Platform Details</h3>
+            <ul class="clean-list muted-text">
+              <li><strong>Platform:</strong> FreeCourse Hub</li>
+              <li><strong>Support Email:</strong> support@freecoursehub.example</li>
+  
+            </ul>
+          </div>
+        </div>
+
+        <form id="contact-form" class="card-panel contact-form" novalidate>
+          <h2>Send a Message</h2>
+
+          <div id="contact-error" class="error-banner hidden" role="alert">
+            <div id="contact-error-text"></div>
+          </div>
+
+          <div id="contact-success" class="form-success hidden" role="status"></div>
+
+          <div class="form-field">
+            <label for="contact-name">Name <span class="required">*</span></label>
+            <input type="text" id="contact-name" placeholder="Your full name" required />
+          </div>
+
+          <div class="form-field">
+            <label for="contact-email">Email <span class="required">*</span></label>
+            <input type="email" id="contact-email" placeholder="you@example.com" required />
+          </div>
+
+          <div class="form-field">
+            <label for="contact-message">Message <span class="required">*</span></label>
+            <textarea
+              id="contact-message"
+              rows="5"
+              placeholder="Write your question or feedback (minimum 5 characters)..."
+              required
+            ></textarea>
+          </div>
+
+          <button type="submit" id="contact-submit-btn" class="btn btn-primary">
+            Send Message
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>&copy; 2026 FreeCourse Hub. Free learning platform powered by Express &amp; Supabase.</p>
+      <div class="footer-links">
+        <a href="./index.html" class="footer-link">Home</a>
+        <a href="./courses.html" class="footer-link">Courses</a>
+        <a href="./about.html" class="footer-link">About Us</a>
+        <a href="./contact.html" class="footer-link">Contact Us</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/contact.js"></script>
+</body>
+</html>

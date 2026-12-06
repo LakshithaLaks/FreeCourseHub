@@ -1,0 +1,55 @@
+const express = require('express');
+const cors = require('cors');
+const { config, isSupabaseConfigured } = require('./config/env');
+const courseRoutes = require('./routes/courseRoutes');
+const enrollmentRoutes = require('./routes/enrollmentRoutes');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+
+const app = express();
+
+const configuredOrigins =
+  config.corsOrigin === '*'
+    ? null
+    : config.corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || !configuredOrigins) {
+        return callback(null, true);
+      }
+      if (configuredOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      if (
+        config.nodeEnv !== 'production' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS origin not allowed: ${origin}`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type'],
+  })
+);
+
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    service: 'FreeCourse Hub API',
+    supabaseConfigured: isSupabaseConfigured(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.use('/api/courses', courseRoutes);
+app.use('/api/enrollments', enrollmentRoutes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+module.exports = app;
