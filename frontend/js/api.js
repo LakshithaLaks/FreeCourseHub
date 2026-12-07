@@ -1,4 +1,4 @@
-const API_ROOT = window.FREECOURSE_API_URL || 'http://localhost:5000/api';
+const API_ROOT = window.FREECOURSE_API_URL || 'https://freecoursehub.onrender.com/api';
 
 class ApiError extends Error {
   constructor(message, status = 500, code = 'API_ERROR', details = null) {
