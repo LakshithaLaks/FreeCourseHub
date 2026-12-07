@@ -6,7 +6,7 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
+    { "key": "baseUrl", "value": "https://freecoursehub.onrender.com", "type": "string" },
     { "key": "courseId", "value": "", "type": "string" },
     { "key": "visitorId", "value": "visitor-postman-demo", "type": "string" }
   ],

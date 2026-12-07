@@ -22,7 +22,7 @@ async function request(url, options = {}) {
     });
   } catch {
     throw new ApiError(
-      'Unable to reach the backend API server at http://localhost:5000. Please ensure the Express server is running.',
+      'Unable to reach the backend API server at https://freecoursehub.onrender.com. Please ensure the Express server is running.',
       0,
       'NETWORK_ERROR'
     );

@@ -3,7 +3,7 @@
 ## Base URL
 
 ```text
-http://localhost:5000/api
+https://freecoursehub.onrender.com
 ```
 
 > **Course Ownership & Scope:**  
