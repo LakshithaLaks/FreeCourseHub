@@ -26,7 +26,6 @@
   </header>
 
   <div class="dashboard-shell">
-    <!-- Responsive Sidebar -->
     <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Student sidebar">
       <div class="sidebar-student-card">
         <p id="sidebar-name" class="sidebar-student-name">Student</p>
@@ -34,8 +33,11 @@
       </div>
 
       <nav class="sidebar-nav">
-        <a href="./dashboard.html" class="sidebar-link active">Dashboard Overview</a>
+        <a href="./dashboard.html" class="sidebar-link active">Overview</a>
         <a href="#my-courses" class="sidebar-link">My Courses</a>
+        <a href="#assessments-section" class="sidebar-link">Assessments</a>
+        <a href="#assignments-section" class="sidebar-link">Assignments</a>
+        <a href="#certificates-section" class="sidebar-link">Certificates</a>
         <a href="./profile.html" class="sidebar-link">Student Profile</a>
         <a href="./courses.html" class="sidebar-link">Browse Catalog</a>
       </nav>
@@ -46,7 +48,6 @@
       </div>
     </aside>
 
-    <!-- Main Dashboard Content -->
     <main class="dashboard-main">
       <button type="button" id="mobile-sidebar-btn" class="btn btn-outline btn-sm mobile-sidebar-toggle">
         &#9776; Menu
@@ -54,15 +55,15 @@
 
       <div class="section-header-row">
         <div>
-          <h1>Student Dashboard</h1>
-          <p class="muted-text">Track your enrolled courses, assessments, and overall learning progress.</p>
+          <h1>Student Learning Dashboard</h1>
+          <p class="muted-text">Monitor your modules, weekly assessments, assignments, and earned certificates.</p>
         </div>
-        <a href="./courses.html" class="btn btn-primary btn-sm">+ Explore More Courses</a>
+        <a href="./courses.html" class="btn btn-primary btn-sm">+ Explore Courses</a>
       </div>
 
       <div id="dashboard-loading" class="state-box" role="status">
         <div class="spinner" aria-hidden="true"></div>
-        <p>Loading your dashboard from Supabase...</p>
+        <p>Loading your learning dashboard from Supabase...</p>
       </div>
 
       <div id="dashboard-error" class="error-banner hidden" role="alert">
@@ -83,12 +84,12 @@
               <span id="stat-total-enrolled" class="metric-value">0</span>
             </div>
             <div class="metric-card">
-              <span class="metric-label">Completed Courses</span>
-              <span id="stat-completed-courses" class="metric-value">0</span>
-            </div>
-            <div class="metric-card">
               <span class="metric-label">Currently Learning</span>
               <span id="stat-currently-learning" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Completed Courses</span>
+              <span id="stat-completed-courses" class="metric-value">0</span>
             </div>
             <div class="metric-card">
               <span class="metric-label">Overall Learning Progress</span>
@@ -107,16 +108,27 @@
               <span class="metric-label">Pending Assessments</span>
               <span id="stat-pending-assessments" class="metric-value">0</span>
             </div>
+            <div class="metric-card">
+              <span class="metric-label">Submitted Assignments</span>
+              <span id="stat-submitted-assignments" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Pending Assignments</span>
+              <span id="stat-pending-assignments" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Earned Certificates</span>
+              <span id="stat-earned-certificates" class="metric-value">0</span>
+            </div>
           </div>
         </section>
 
-        <!-- My Courses Section -->
-        <section id="my-courses" aria-labelledby="my-courses-heading">
-          <h2 id="my-courses-heading" style="margin:0 0 1.25rem;">My Courses</h2>
+        <!-- My Courses -->
+        <section id="my-courses" class="dash-section">
+          <h2>My Courses</h2>
 
-          <!-- Currently Learning -->
-          <div style="margin-bottom: 2.25rem;">
-            <h3 style="margin:0 0 0.9rem;">Currently Learning</h3>
+          <div style="margin-bottom: 2rem;">
+            <h3 style="margin:0 0 0.85rem;">Currently Learning</h3>
             <div id="currently-learning-empty" class="state-box hidden">
               <p class="muted-text" style="margin:0;">
                 You have no ongoing courses right now. Browse the catalog to enroll in a free course!
@@ -126,16 +138,44 @@
             <div id="currently-learning-grid" class="courses-grid"></div>
           </div>
 
-          <!-- Completed Courses -->
           <div>
-            <h3 style="margin:0 0 0.9rem;">Completed Courses</h3>
+            <h3 style="margin:0 0 0.85rem;">Completed Courses</h3>
             <div id="completed-courses-empty" class="state-box hidden">
               <p class="muted-text" style="margin:0;">
-                No completed courses yet. Reach 100% completion in any course to see it here.
+                No completed courses yet. Complete all modules, weekly assessments, assignments, and the final exam to graduate!
               </p>
             </div>
             <div id="completed-courses-grid" class="courses-grid"></div>
           </div>
+        </section>
+
+        <!-- Assessments History -->
+        <section id="assessments-section" class="dash-section">
+          <h2>Weekly &amp; Final Assessment History</h2>
+          <div id="assessments-empty" class="state-box hidden">
+            <p class="muted-text" style="margin:0;">No weekly or final assessment attempts recorded yet.</p>
+          </div>
+          <div id="assessments-list" class="dash-list-grid"></div>
+        </section>
+
+        <!-- Assignments Status -->
+        <section id="assignments-section" class="dash-section">
+          <h2>Assignments</h2>
+          <div id="assignments-empty" class="state-box hidden">
+            <p class="muted-text" style="margin:0;">Enroll in a course to view weekly assignments.</p>
+          </div>
+          <div id="assignments-list" class="dash-list-grid"></div>
+        </section>
+
+        <!-- Earned Certificates Gallery -->
+        <section id="certificates-section" class="dash-section">
+          <h2>Earned Certificates</h2>
+          <div id="certificates-empty" class="state-box hidden">
+            <p class="muted-text" style="margin:0;">
+              Complete all course requirements and pass the 15-question Final Assessment to unlock your official PDF certificate.
+            </p>
+          </div>
+          <div id="certificates-grid" class="courses-grid"></div>
         </section>
       </div>
     </main>

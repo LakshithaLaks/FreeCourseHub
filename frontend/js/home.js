@@ -1,5 +1,6 @@
 (() => {
-  const { getVisitorId, renderCourseCardHtml, showToast, initThemeToggle } = window.AppUI;
+  const { isLoggedIn, renderCourseCardHtml, handleCourseEnrollClick, initThemeToggle, syncNavbarAuth } =
+    window.AppUI;
 
   const loadingBox = document.getElementById('featured-loading');
   const errorBox = document.getElementById('featured-error');
@@ -24,15 +25,19 @@
     grid.innerHTML = '';
 
     try {
-      const visitorId = getVisitorId();
-      const [coursesRes, enrollmentsRes] = await Promise.all([
-        window.CourseApi.getAllCourses({ page: 1, limit: 3 }),
-        window.CourseApi.getEnrollments(visitorId).catch(() => ({ data: [] })),
-      ]);
-
+      const coursesRes = await window.CourseApi.getAllCourses({ page: 1, limit: 3 });
       featuredCourses = Array.isArray(coursesRes.data) ? coursesRes.data : [];
-      const enrollments = Array.isArray(enrollmentsRes.data) ? enrollmentsRes.data : [];
-      enrolledIds = new Set(enrollments.map((e) => e.course_id));
+
+      if (isLoggedIn()) {
+        try {
+          const enRes = await window.CourseApi.getEnrollments();
+          enrolledIds = new Set((enRes.data || []).map((e) => e.course_id));
+        } catch {
+          enrolledIds = new Set();
+        }
+      } else {
+        enrolledIds = new Set();
+      }
 
       loadingBox.classList.add('hidden');
 
@@ -52,36 +57,14 @@
   grid.addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-action="enroll"]');
     if (!btn) return;
-
     const course = featuredCourses.find((c) => c.id === btn.dataset.id);
     if (!course) return;
-
-    btn.disabled = true;
-    btn.textContent = 'Enrolling...';
-
-    try {
-      await window.CourseApi.enrollCourse(getVisitorId(), course.id);
-      enrolledIds.add(course.id);
-      showToast(`Enrolled in "${course.course_name}"!`, 'success');
-      renderFeatured();
-      window.location.href = `./syllabus.html?id=${encodeURIComponent(course.id)}&enrolled=1`;
-    } catch (err) {
-      if (err.code === 'ALREADY_ENROLLED') {
-        enrolledIds.add(course.id);
-        showToast(`You are already enrolled in "${course.course_name}".`, 'success');
-        renderFeatured();
-        window.location.href = `./syllabus.html?id=${encodeURIComponent(course.id)}`;
-      } else {
-        showToast(err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = 'Enroll Course';
-      }
-    }
+    await handleCourseEnrollClick(course, btn);
   });
 
   retryBtn.addEventListener('click', loadFeaturedCourses);
 
   initThemeToggle();
-  window.AppUI.syncNavbarAuth();
+  syncNavbarAuth();
   loadFeaturedCourses();
 })();

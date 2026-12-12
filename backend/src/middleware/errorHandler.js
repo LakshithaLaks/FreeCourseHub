@@ -58,7 +58,7 @@ function normalizeDatabaseError(err) {
 
   if (err.code === '42P01' || err.code === 'PGRST205') {
     return new AppError(
-      'Required database table was not found. Run backend/sql/task4_auth_and_progress.sql in your Supabase SQL Editor.',
+      'Required database table was not found. Run backend/sql/task5_lms_complete.sql in your Supabase SQL Editor.',
       500,
       'TABLE_NOT_FOUND'
     );
@@ -66,7 +66,7 @@ function normalizeDatabaseError(err) {
 
   if (err.code === '42703' || err.code === 'PGRST204') {
     return new AppError(
-      'Required database column was not found. Run backend/sql/task4_auth_and_progress.sql in your Supabase SQL Editor.',
+      'Required database column was not found. Run backend/sql/task5_lms_complete.sql in your Supabase SQL Editor.',
       500,
       'COLUMN_NOT_FOUND'
     );
@@ -79,6 +79,25 @@ function normalizeDatabaseError(err) {
  * Centralized Express error-handling middleware.
  */
 function errorHandler(err, req, res, _next) {
+  if (err && err.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: 'Uploaded file exceeds the 5 MB size limit.',
+          code: 'FILE_TOO_LARGE',
+        },
+      });
+    }
+    return res.status(400).json({
+      success: false,
+      error: {
+        message: err.message || 'File upload failed.',
+        code: 'UPLOAD_ERROR',
+      },
+    });
+  }
+
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return res.status(400).json({
       success: false,

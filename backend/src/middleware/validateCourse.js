@@ -198,13 +198,6 @@ function validateEnrollmentPayload(req, _res, next) {
   }
 
   const errors = [];
-  let visitor_id = null;
-  if (!req.user) {
-    visitor_id = validateRequiredText(body.visitor_id, 'visitor_id', 'Visitor ID', errors);
-  } else if (typeof body.visitor_id === 'string' && body.visitor_id.trim().length > 0) {
-    visitor_id = body.visitor_id.trim();
-  }
-
   if (typeof body.course_id !== 'string' || !UUID_REGEX.test(body.course_id.trim())) {
     errors.push({ field: 'course_id', message: 'Course ID must be a valid UUID.' });
   }
@@ -214,7 +207,6 @@ function validateEnrollmentPayload(req, _res, next) {
   }
 
   req.validatedEnrollment = {
-    visitor_id,
     course_id: body.course_id.trim(),
   };
   return next();

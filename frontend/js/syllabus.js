@@ -1,18 +1,18 @@
 (() => {
   const {
     escapeHtml,
-    getVisitorId,
+    isLoggedIn,
     resolveCourseImage,
     buildCourseBannerSvg,
-    showToast,
+    handleCourseEnrollClick,
     initThemeToggle,
+    syncNavbarAuth,
   } = window.AppUI;
 
   const loadingBox = document.getElementById('syllabus-loading');
   const errorBox = document.getElementById('syllabus-error');
   const errorText = document.getElementById('syllabus-error-text');
   const contentBox = document.getElementById('syllabus-content');
-  const enrolledBanner = document.getElementById('enrolled-banner');
 
   const courseImageEl = document.getElementById('syllabus-course-image');
   const domainEl = document.getElementById('syllabus-domain');
@@ -40,12 +40,12 @@
       enrollBtn.classList.remove('btn-primary');
       enrollBtn.classList.add('btn-secondary');
       enrollBtn.disabled = true;
-      if (dashboardLink && window.AppUI.isLoggedIn()) {
+      if (dashboardLink) {
         dashboardLink.href = `./course-dashboard.html?courseId=${encodeURIComponent(currentCourse.id)}`;
         dashboardLink.classList.remove('hidden');
       }
     } else {
-      enrollBtn.textContent = 'Enroll Course';
+      enrollBtn.textContent = 'Enroll to Access Materials';
       enrollBtn.classList.add('btn-primary');
       enrollBtn.classList.remove('btn-secondary');
       enrollBtn.disabled = false;
@@ -62,23 +62,45 @@
     }
 
     weeksEmpty.classList.add('hidden');
-    weeksSummary.textContent = `${weeks.length} ${weeks.length === 1 ? 'week' : 'weeks'} • Click any week to expand or collapse`;
+    weeksSummary.textContent = `${weeks.length} ${
+      weeks.length === 1 ? 'week' : 'weeks'
+    } • Public syllabus overview (enroll to unlock learning materials, PDFs, assignments, and assessments)`;
 
     weeksList.innerHTML = weeks
       .map((week, idx) => {
         const isExpanded = idx === 0;
+        const modules = Array.isArray(week.modules) ? week.modules : [];
         const topics = Array.isArray(week.topics) ? week.topics : [];
+
+        const modulesHtml =
+          modules.length > 0
+            ? `<div style="margin-top:0.85rem;">
+                <p class="muted-text" style="font-size:0.84rem;font-weight:700;margin:0 0 0.45rem;">Modules Included:</p>
+                <ul class="topic-list">${modules
+                  .map(
+                    (m) =>
+                      `<li class="topic-item"><span class="topic-order">Module ${Number(
+                        m.module_number
+                      )}:</span> ${escapeHtml(m.title)}</li>`
+                  )
+                  .join('')}</ul>
+              </div>`
+            : '';
+
         const topicsHtml =
           topics.length > 0
-            ? `<ul class="topic-list">${topics
-                .map(
-                  (t) =>
-                    `<li class="topic-item"><span class="topic-order">${Number(t.topic_order)}.</span> ${escapeHtml(
-                      t.topic_title
-                    )}</li>`
-                )
-                .join('')}</ul>`
-            : `<p class="muted-text" style="margin:0;">No topics listed for this week.</p>`;
+            ? `<div style="margin-top:0.85rem;">
+                <p class="muted-text" style="font-size:0.84rem;font-weight:700;margin:0 0 0.45rem;">Topics Covered:</p>
+                <ul class="topic-list">${topics
+                  .map(
+                    (t) =>
+                      `<li class="topic-item"><span class="topic-order">${Number(
+                        t.topic_order
+                      )}.</span> ${escapeHtml(t.topic_title)}</li>`
+                  )
+                  .join('')}</ul>
+              </div>`
+            : `<p class="muted-text" style="margin:0.75rem 0 0;">No topics listed for this week.</p>`;
 
         return `
           <div class="week-card ${isExpanded ? 'open' : ''}">
@@ -94,6 +116,7 @@
               <span class="week-chevron" aria-hidden="true">${isExpanded ? '−' : '+'}</span>
             </button>
             <div class="week-body ${isExpanded ? '' : 'hidden'}">
+              ${modulesHtml}
               ${topicsHtml}
             </div>
           </div>
@@ -117,7 +140,6 @@
   async function loadSyllabus() {
     const params = new URLSearchParams(window.location.search);
     const courseId = params.get('id');
-    const justEnrolled = params.get('enrolled') === '1';
 
     if (!courseId) {
       loadingBox.classList.add('hidden');
@@ -127,15 +149,20 @@
     }
 
     try {
-      const [syllabusRes, enrollmentsRes] = await Promise.all([
-        window.CourseApi.getCourseSyllabus(courseId),
-        window.CourseApi.getEnrollments(getVisitorId()).catch(() => ({ data: [] })),
-      ]);
-
+      const syllabusRes = await window.CourseApi.getCourseSyllabus(courseId);
       const { course, weeks } = syllabusRes.data;
       currentCourse = course;
-      const enrollments = Array.isArray(enrollmentsRes.data) ? enrollmentsRes.data : [];
-      enrolledSet = new Set(enrollments.map((e) => e.course_id));
+
+      if (isLoggedIn()) {
+        try {
+          const enRes = await window.CourseApi.getEnrollments();
+          enrolledSet = new Set((enRes.data || []).map((e) => e.course_id));
+        } catch {
+          enrolledSet = new Set();
+        }
+      } else {
+        enrolledSet = new Set();
+      }
 
       const imgSrc = resolveCourseImage(course);
       const fallbackSrc = buildCourseBannerSvg(course.course_name, course.domain);
@@ -149,20 +176,14 @@
       domainEl.textContent = course.domain;
       const duration = Number(course.duration_weeks) || 4;
       durationEl.textContent = `${duration} ${duration === 1 ? 'week' : 'weeks'}`;
-      certEl.textContent = course.certificate_available ? 'Certificate Available' : 'No Certificate';
+      certEl.textContent = course.certificate_available ? 'Certificate Available' : 'Certificate Upon Completion';
       certEl.className = `cert-pill ${course.certificate_available ? 'cert-yes' : 'cert-no'}`;
 
       titleEl.textContent = course.course_name;
-      ownerEl.textContent = 'FreeCourse Hub Course';
+      ownerEl.textContent = 'FreeCourseHub Official Curriculum • Public Syllabus Preview';
       descriptionEl.textContent = course.description || 'Explore the weekly syllabus topics below.';
 
       syncEnrollButton();
-
-      if (justEnrolled && enrolledSet.has(course.id)) {
-        enrolledBanner.textContent = `Successfully enrolled in "${course.course_name}"! Review your week-by-week syllabus below.`;
-        enrolledBanner.classList.remove('hidden');
-      }
-
       renderWeeks(weeks);
 
       loadingBox.classList.add('hidden');
@@ -176,27 +197,7 @@
 
   enrollBtn.addEventListener('click', async () => {
     if (!currentCourse) return;
-
-    enrollBtn.disabled = true;
-    enrollBtn.textContent = 'Enrolling...';
-
-    try {
-      await window.CourseApi.enrollCourse(getVisitorId(), currentCourse.id);
-      enrolledSet.add(currentCourse.id);
-      enrolledBanner.textContent = `Successfully enrolled in "${currentCourse.course_name}"! Added to your Enrolled Courses.`;
-      enrolledBanner.classList.remove('hidden');
-      showToast(`Enrolled in "${currentCourse.course_name}"!`, 'success');
-      syncEnrollButton();
-    } catch (err) {
-      if (err.code === 'ALREADY_ENROLLED') {
-        enrolledSet.add(currentCourse.id);
-        showToast(`Already enrolled in "${currentCourse.course_name}".`, 'success');
-        syncEnrollButton();
-      } else {
-        showToast(err.message, 'error');
-        syncEnrollButton();
-      }
-    }
+    await handleCourseEnrollClick(currentCourse, enrollBtn);
   });
 
   weeksList.addEventListener('click', (event) => {
@@ -218,6 +219,6 @@
   collapseAllBtn.addEventListener('click', () => setAllWeeks(false));
 
   initThemeToggle();
-  window.AppUI.syncNavbarAuth();
+  syncNavbarAuth();
   loadSyllabus();
 })();

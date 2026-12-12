@@ -1,15 +1,18 @@
 {
   "info": {
-    "name": "FreeCourse Hub REST API (Tasks 3 & 4)",
+    "name": "FreeCourse Hub REST API (Tasks 3, 4 & 5)",
     "_postman_id": "f4c8e2a1-7b2d-4c91-9b1f-3e5d7a8c9f01",
-    "description": "Postman collection for FreeCourse Hub Courses, Weekly Syllabi, Supabase Auth, Student Profile, Enrollments, and Course Progress APIs.",
+    "description": "Postman collection for FreeCourse Hub public Courses/Syllabus CRUD, Supabase Auth, Student Profile, Enrollments, Progress, Protected LMS Modules, PDF Downloads, Assessments, Assignments, and Certificates.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
     { "key": "courseId", "value": "", "type": "string" },
-    { "key": "accessToken", "value": "", "type": "string" },
-    { "key": "visitorId", "value": "visitor-postman-demo", "type": "string" }
+    { "key": "moduleId", "value": "", "type": "string" },
+    { "key": "assignmentId", "value": "", "type": "string" },
+    { "key": "certificateId", "value": "", "type": "string" },
+    { "key": "weekNumber", "value": "1", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" }
   ],
   "item": [
     {
@@ -84,7 +87,7 @@
       }
     },
     {
-      "name": "6. Get All Courses",
+      "name": "6. Public - Get All Courses",
       "event": [
         {
           "listen": "test",
@@ -105,7 +108,14 @@
       }
     },
     {
-      "name": "7. Enroll Student in Course (Protected)",
+      "name": "7. Public - Get Course Syllabus Only",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/courses/{{courseId}}/syllabus", "host": ["{{baseUrl}}"], "path": ["api", "courses", "{{courseId}}", "syllabus"] }
+      }
+    },
+    {
+      "name": "8. Enroll Student in Course (Protected)",
       "request": {
         "method": "POST",
         "header": [
@@ -120,7 +130,7 @@
       }
     },
     {
-      "name": "8. Progress - Student Dashboard (Protected)",
+      "name": "9. Progress - Student Dashboard (Protected)",
       "request": {
         "method": "GET",
         "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
@@ -128,11 +138,124 @@
       }
     },
     {
-      "name": "9. Progress - Course Details (Protected)",
+      "name": "10. LMS - Course Workspace (Protected)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "const firstModule = json?.data?.weeks?.[0]?.modules?.[0];",
+              "const firstAssignment = json?.data?.weeks?.[0]?.assignment;",
+              "if (firstModule?.id) pm.collectionVariables.set('moduleId', firstModule.id);",
+              "if (firstAssignment?.id) pm.collectionVariables.set('assignmentId', firstAssignment.id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
       "request": {
         "method": "GET",
         "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
-        "url": { "raw": "{{baseUrl}}/api/progress/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["api", "progress", "{{courseId}}"] }
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}"] }
+      }
+    },
+    {
+      "name": "11. LMS - Read Module Content (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/modules/{{moduleId}}", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "modules", "{{moduleId}}"] }
+      }
+    },
+    {
+      "name": "12. LMS - Download Module PDF (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/modules/{{moduleId}}/pdf", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "modules", "{{moduleId}}", "pdf"] }
+      }
+    },
+    {
+      "name": "13. LMS - Get Module Assessment (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/modules/{{moduleId}}/assessment", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "modules", "{{moduleId}}", "assessment"] }
+      }
+    },
+    {
+      "name": "14. LMS - Submit Module Assessment (Protected)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answers\": {}\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/modules/{{moduleId}}/assessment", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "modules", "{{moduleId}}", "assessment"] }
+      }
+    },
+    {
+      "name": "15. LMS - Get Weekly Assessment (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/weeks/{{weekNumber}}/assessment", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "weeks", "{{weekNumber}}", "assessment"] }
+      }
+    },
+    {
+      "name": "16. LMS - Submit Assignment (Protected)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answer_text\": \"Completed assignment solution and reflection notes.\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/assignments/{{assignmentId}}/submit", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "assignments", "{{assignmentId}}", "submit"] }
+      }
+    },
+    {
+      "name": "17. LMS - Get Final 15-Question Assessment (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/courses/{{courseId}}/final-assessment", "host": ["{{baseUrl}}"], "path": ["api", "lms", "courses", "{{courseId}}", "final-assessment"] }
+      }
+    },
+    {
+      "name": "18. LMS - List My Certificates (Protected)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.[0]?.id) pm.collectionVariables.set('certificateId', json.data[0].id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/certificates", "host": ["{{baseUrl}}"], "path": ["api", "lms", "certificates"] }
+      }
+    },
+    {
+      "name": "19. LMS - Download Certificate PDF (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/lms/certificates/{{certificateId}}/download", "host": ["{{baseUrl}}"], "path": ["api", "lms", "certificates", "{{certificateId}}", "download"] }
       }
     }
   ]

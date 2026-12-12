@@ -26,18 +26,45 @@
     successBox.classList.remove('hidden');
   }
 
-  function resolveRedirectTarget() {
-    const raw = new URLSearchParams(window.location.search).get('redirect');
-    if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
-      return `.${raw}`;
-    }
-    return './dashboard.html';
+  const urlParams = new URLSearchParams(window.location.search);
+  const pendingEnrollId = urlParams.get('enroll');
+
+  // Preserve ?enroll=<courseId> when switching between Login and Sign Up pages
+  if (pendingEnrollId) {
+    document.querySelectorAll('a[href="./signup.html"], a[href="./login.html"]').forEach((link) => {
+      const u = new URL(link.getAttribute('href'), window.location.href);
+      u.searchParams.set('enroll', pendingEnrollId);
+      link.setAttribute('href', `${u.pathname.split('/').pop()}${u.search}`);
+    });
   }
 
-  // Login Form
+  async function finishPostAuthNavigation() {
+    if (pendingEnrollId) {
+      try {
+        await window.CourseApi.enrollCourse(pendingEnrollId);
+      } catch (err) {
+        if (err.code !== 'ALREADY_ENROLLED') {
+          window.location.href = `./courses.html`;
+          return;
+        }
+      }
+      window.location.href = `./course-dashboard.html?courseId=${encodeURIComponent(pendingEnrollId)}`;
+      return;
+    }
+
+    const rawRedirect = urlParams.get('redirect');
+    if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')) {
+      window.location.href = `.${rawRedirect}`;
+      return;
+    }
+    window.location.href = './dashboard.html';
+  }
+
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
-    redirectIfAuthenticated();
+    if (!pendingEnrollId) {
+      redirectIfAuthenticated();
+    }
     loginForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorBox?.classList.add('hidden');
@@ -59,7 +86,7 @@
 
       try {
         await window.CourseApi.login({ email, password });
-        window.location.href = resolveRedirectTarget();
+        await finishPostAuthNavigation();
       } catch (err) {
         const details = Array.isArray(err.details) ? err.details.map((d) => d.message) : [];
         showError(err.message, details);
@@ -69,10 +96,11 @@
     });
   }
 
-  // Signup Form
   const signupForm = document.getElementById('signup-form');
   if (signupForm) {
-    redirectIfAuthenticated();
+    if (!pendingEnrollId) {
+      redirectIfAuthenticated();
+    }
     signupForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorBox?.classList.add('hidden');
@@ -98,7 +126,7 @@
 
       try {
         await window.CourseApi.signup({ full_name, email, password });
-        window.location.href = './dashboard.html';
+        await finishPostAuthNavigation();
       } catch (err) {
         const details = Array.isArray(err.details) ? err.details.map((d) => d.message) : [];
         showError(err.message, details);
@@ -108,7 +136,6 @@
     });
   }
 
-  // Forgot Password / Recovery Reset Form
   const forgotForm = document.getElementById('forgot-form');
   const resetForm = document.getElementById('reset-form');
   if (forgotForm && resetForm) {

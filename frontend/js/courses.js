@@ -1,12 +1,13 @@
 (() => {
   const {
     escapeHtml,
-    getVisitorId,
+    isLoggedIn,
     resolveCourseImage,
     buildCourseBannerSvg,
     renderCourseCardHtml,
-    showToast,
+    handleCourseEnrollClick,
     initThemeToggle,
+    syncNavbarAuth,
   } = window.AppUI;
 
   const STANDARD_DOMAINS = [
@@ -31,7 +32,6 @@
   const searchInput = document.getElementById('search-input');
   const domainFilter = document.getElementById('domain-filter');
   const resultsCountLabel = document.getElementById('results-count-label');
-  const enrollmentFeedback = document.getElementById('enrollment-feedback');
 
   const loadingBox = document.getElementById('courses-loading');
   const errorBox = document.getElementById('courses-error');
@@ -78,10 +78,32 @@
   }
 
   function renderEnrolledSection() {
+    if (!isLoggedIn()) {
+      enrolledCountBadge.textContent = '0';
+      enrolledEmpty.classList.remove('hidden');
+      enrolledEmpty.innerHTML = `
+        <p class="muted-text" style="margin:0 0 0.75rem;">
+          Sign in or register as a student to enroll in courses, access PDF study materials, take assessments, and earn certificates.
+        </p>
+        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;justify-content:center;">
+          <a href="./login.html" class="btn btn-outline btn-sm">Login</a>
+          <a href="./signup.html" class="btn btn-primary btn-sm">Sign Up</a>
+        </div>
+      `;
+      enrolledGrid.classList.add('hidden');
+      enrolledGrid.innerHTML = '';
+      return;
+    }
+
     enrolledCountBadge.textContent = String(enrollments.length);
 
     if (enrollments.length === 0) {
       enrolledEmpty.classList.remove('hidden');
+      enrolledEmpty.innerHTML = `
+        <p class="muted-text" style="margin:0;">
+          You have not enrolled in any courses yet. Click <strong>Enroll</strong> on any course below to start learning.
+        </p>
+      `;
       enrolledGrid.classList.add('hidden');
       enrolledGrid.innerHTML = '';
       return;
@@ -90,7 +112,6 @@
     enrolledEmpty.classList.add('hidden');
     enrolledGrid.classList.remove('hidden');
 
-    const loggedIn = window.AppUI.isLoggedIn();
     enrolledGrid.innerHTML = enrollments
       .filter((item) => item.course)
       .map((item) => {
@@ -98,13 +119,9 @@
         const imgSrc = resolveCourseImage(course);
         const fallbackSrc = buildCourseBannerSvg(course.course_name, course.domain);
         const duration = Number(course.duration_weeks) || 4;
-        const targetHref = loggedIn
-          ? `./course-dashboard.html?courseId=${encodeURIComponent(course.id)}`
-          : `./syllabus.html?id=${encodeURIComponent(course.id)}`;
-        const ctaLabel = loggedIn ? 'Open Course Dashboard' : 'View Syllabus';
         return `
           <article class="course-card enrolled-card" data-enrolled-id="${escapeHtml(course.id)}">
-            <a href="${targetHref}" class="enrolled-card-link">
+            <a href="./course-dashboard.html?courseId=${encodeURIComponent(course.id)}" class="enrolled-card-link">
               <div class="course-image-wrap">
                 <img
                   src="${escapeHtml(imgSrc)}"
@@ -120,10 +137,10 @@
                   <span class="duration-badge">${duration} ${duration === 1 ? 'week' : 'weeks'}</span>
                 </div>
                 <h3 class="course-title">${escapeHtml(course.course_name)}</h3>
-                <p class="course-provider">FreeCourse Hub Course</p>
+                <p class="course-provider">FreeCourseHub Official Curriculum</p>
               </div>
               <div class="course-actions">
-                <span class="btn btn-secondary btn-sm btn-primary-full">${ctaLabel}</span>
+                <span class="btn btn-secondary btn-sm btn-primary-full">Open Learning Dashboard &rarr;</span>
               </div>
             </a>
           </article>
@@ -150,19 +167,22 @@
   }
 
   async function fetchEnrollments() {
+    if (!isLoggedIn()) {
+      enrollments = [];
+      enrolledCourseIds = new Set();
+      renderEnrolledSection();
+      return;
+    }
+
     try {
-      const response = await window.CourseApi.getEnrollments(getVisitorId());
+      const response = await window.CourseApi.getEnrollments();
       enrollments = Array.isArray(response.data) ? response.data : [];
       enrolledCourseIds = new Set(enrollments.map((e) => e.course_id));
       renderEnrolledSection();
-    } catch (err) {
+    } catch {
       enrollments = [];
       enrolledCourseIds = new Set();
-      enrolledEmpty.classList.remove('hidden');
-      enrolledEmpty.innerHTML = `<p class="muted-text" style="margin:0;">Unable to load enrolled courses: ${escapeHtml(
-        err.message
-      )}</p>`;
-      enrolledGrid.classList.add('hidden');
+      renderEnrolledSection();
     }
   }
 
@@ -189,33 +209,9 @@
   coursesGrid.addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-action="enroll"]');
     if (!btn) return;
-
     const course = catalogCourses.find((c) => c.id === btn.dataset.id);
     if (!course) return;
-
-    btn.disabled = true;
-    btn.textContent = 'Enrolling...';
-
-    try {
-      await window.CourseApi.enrollCourse(getVisitorId(), course.id);
-      enrollmentFeedback.textContent = `Successfully enrolled in "${course.course_name}"! Opening syllabus...`;
-      enrollmentFeedback.classList.remove('hidden');
-      showToast(`Enrolled in "${course.course_name}"!`, 'success');
-      await fetchEnrollments();
-      renderCatalog();
-      window.location.href = `./syllabus.html?id=${encodeURIComponent(course.id)}&enrolled=1`;
-    } catch (err) {
-      if (err.code === 'ALREADY_ENROLLED') {
-        showToast(`You are already enrolled in "${course.course_name}".`, 'success');
-        await fetchEnrollments();
-        renderCatalog();
-        window.location.href = `./syllabus.html?id=${encodeURIComponent(course.id)}`;
-      } else {
-        showToast(err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = 'Enroll Course';
-      }
-    }
+    await handleCourseEnrollClick(course, btn);
   });
 
   let searchTimer = null;
@@ -238,6 +234,6 @@
   retryFetchBtn.addEventListener('click', fetchCourses);
 
   initThemeToggle();
-  window.AppUI.syncNavbarAuth();
-  Promise.all([fetchEnrollments(), fetchCourses()]);
+  syncNavbarAuth();
+  Promise.all([fetchEnrollments(), fetchCourses()]).then(renderCatalog);
 })();

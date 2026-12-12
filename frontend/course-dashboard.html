@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FreeCourse Hub — Course Progress Dashboard</title>
+  <title>FreeCourse Hub — Course Learning Workspace</title>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
@@ -34,8 +34,11 @@
 
       <nav class="sidebar-nav">
         <a href="./dashboard.html" class="sidebar-link">&larr; Student Dashboard</a>
+        <button type="button" class="sidebar-link active" data-tab-target="modules">Learning Modules</button>
+        <button type="button" class="sidebar-link" data-tab-target="assessments">Weekly &amp; Final Exams</button>
+        <button type="button" class="sidebar-link" data-tab-target="assignments">Assignments</button>
+        <button type="button" class="sidebar-link" data-tab-target="certificate">Certificate</button>
         <a href="./profile.html" class="sidebar-link">Student Profile</a>
-        <a href="./courses.html" class="sidebar-link">Browse Catalog</a>
       </nav>
 
       <div class="sidebar-footer">
@@ -51,35 +54,55 @@
 
       <div class="workspace-topbar">
         <a href="./dashboard.html" class="btn btn-outline btn-sm">&larr; Back to Dashboard</a>
-        <a id="view-syllabus-link" href="./courses.html" class="btn btn-secondary btn-sm">View Public Syllabus</a>
+        <a id="view-syllabus-link" href="./courses.html" class="btn btn-secondary btn-sm">Public Syllabus</a>
       </div>
 
       <div id="course-dash-loading" class="state-box" role="status">
         <div class="spinner" aria-hidden="true"></div>
-        <p>Loading course progress from Supabase...</p>
+        <p>Loading your course learning workspace from Supabase...</p>
       </div>
 
       <div id="course-dash-error" class="error-banner hidden" role="alert">
         <div>
-          <strong>Unable to load course dashboard</strong>
+          <strong>Unable to access course workspace</strong>
           <p id="course-dash-error-text"></p>
         </div>
-        <a href="./dashboard.html" class="btn btn-outline btn-sm">Go to Dashboard</a>
+        <a href="./courses.html" class="btn btn-outline btn-sm">Browse Courses</a>
       </div>
 
       <div id="course-dash-content" class="hidden">
-        <!-- Course Header & Overall Completion -->
+        <!-- Course Progress Banner -->
         <div class="card-panel" style="margin-bottom:1.5rem;">
           <div class="course-detail-badges">
             <span id="cd-domain" class="domain-badge"></span>
             <span id="cd-duration" class="duration-badge"></span>
             <span id="cd-status" class="level-badge"></span>
           </div>
-          <h1 id="cd-title" style="margin:0.25rem 0 0.5rem;"></h1>
+          <h1 id="cd-title" style="margin:0.25rem 0 0.4rem;"></h1>
           <p id="cd-description" class="muted-text" style="margin:0 0 1rem;"></p>
+
+          <div class="metrics-grid" style="margin-bottom:1rem;">
+            <div class="metric-card">
+              <span class="metric-label">Modules Completed</span>
+              <span id="m-modules" class="metric-value">0 / 0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Weeks Completed</span>
+              <span id="m-weeks" class="metric-value">0 / 0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Weekly Assessments</span>
+              <span id="m-weekly-assess" class="metric-value">0 / 0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Assignments Submitted</span>
+              <span id="m-assignments" class="metric-value">0 / 0</span>
+            </div>
+          </div>
+
           <div class="progress-wrap">
             <div class="progress-meta">
-              <span>Overall Completion Percentage</span>
+              <span>Overall Course Completion</span>
               <span id="cd-completion-pct">0%</span>
             </div>
             <div class="progress-track">
@@ -88,58 +111,103 @@
           </div>
         </div>
 
-        <!-- Required 9 Progress Metrics -->
-        <h2 style="margin:0 0 0.9rem;">Course Progress Tracking</h2>
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <span class="metric-label">Total Modules</span>
-            <span id="m-total-modules" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Completed Modules</span>
-            <span id="m-completed-modules" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Pending Modules</span>
-            <span id="m-pending-modules" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Completed Weeks</span>
-            <span id="m-completed-weeks" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Remaining Weeks</span>
-            <span id="m-remaining-weeks" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Assignments Submitted</span>
-            <span id="m-assignments-submitted" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Pending Assignments</span>
-            <span id="m-pending-assignments" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Overall Completion</span>
-            <span id="m-overall-pct" class="metric-value">0%</span>
-          </div>
+        <!-- Workspace Tabs -->
+        <div class="lms-tabs" role="tablist">
+          <button type="button" class="lms-tab active" data-tab-target="modules">Learning Modules</button>
+          <button type="button" class="lms-tab" data-tab-target="assessments">Weekly &amp; Final Assessments</button>
+          <button type="button" class="lms-tab" data-tab-target="assignments">Assignments</button>
+          <button type="button" class="lms-tab" data-tab-target="certificate">Certificate</button>
         </div>
 
-        <!-- Assessment Scores Summary -->
-        <div class="card-panel" style="margin-bottom:1.75rem;">
-          <h3 style="margin:0 0 0.4rem;">Assessment Scores</h3>
-          <p id="m-assessments-summary" class="muted-text" style="margin:0;"></p>
-          <div id="m-assessment-scores-list" class="scores-list"></div>
-        </div>
+        <!-- TAB 1: Sequential Learning Modules & Material Viewer -->
+        <section id="tab-modules" class="tab-panel">
+          <div class="lms-modules-layout">
+            <aside class="card-panel lms-module-tree">
+              <h3 style="margin:0 0 0.75rem;">Weekly Curriculum</h3>
+              <div id="modules-tree-list"></div>
+            </aside>
 
-        <!-- Interactive Weekly Modules, Assignments & Assessments -->
-        <h2 style="margin:0 0 0.9rem;">Weekly Learning Activity</h2>
-        <p class="muted-text" style="margin:0 0 1.15rem;">
-          Check off completed modules, submit weekly assignments, and record weekly assessment scores. All updates save automatically to Supabase.
-        </p>
-        <div id="cd-weeks-list" class="weeks-accordion"></div>
+            <article class="card-panel lms-material-viewer">
+              <div id="material-placeholder" class="state-box">
+                <h3>Select an unlocked module</h3>
+                <p class="muted-text">
+                  Modules unlock sequentially. Review the theory, code syntax, examples, and download the PDF study guide before taking the module assessment.
+                </p>
+              </div>
+
+              <div id="material-loading" class="state-box hidden" role="status">
+                <div class="spinner" aria-hidden="true"></div>
+                <p>Loading protected module material...</p>
+              </div>
+
+              <div id="material-view" class="hidden">
+                <div class="note-reader-header">
+                  <div>
+                    <span id="mat-badge" class="domain-badge"></span>
+                    <h2 id="mat-title" style="margin:0.35rem 0 0.25rem;"></h2>
+                    <p id="mat-topics" class="muted-text" style="margin:0;font-size:0.86rem;"></p>
+                  </div>
+                  <div class="toolbar-actions">
+                    <button type="button" id="download-module-pdf-btn" class="btn btn-outline btn-sm">
+                      Download Module PDF
+                    </button>
+                    <button type="button" id="take-module-quiz-btn" class="btn btn-primary btn-sm">
+                      Take Module Assessment
+                    </button>
+                  </div>
+                </div>
+
+                <div id="mat-body" class="lms-material-sections"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- TAB 2: Weekly Assessments & 15-Question Final Assessment -->
+        <section id="tab-assessments" class="tab-panel hidden">
+          <div id="final-assessment-box" class="card-panel" style="margin-bottom:1.5rem;"></div>
+          <h3 style="margin:0 0 0.85rem;">Weekly Assessments</h3>
+          <div id="weekly-assessments-list" class="dash-list-grid"></div>
+        </section>
+
+        <!-- TAB 3: Assignments Management -->
+        <section id="tab-assignments" class="tab-panel hidden">
+          <div id="course-assignments-list" class="weeks-accordion"></div>
+        </section>
+
+        <!-- TAB 4: Certificate -->
+        <section id="tab-certificate" class="tab-panel hidden">
+          <div id="course-certificate-box"></div>
+        </section>
       </div>
     </main>
+  </div>
+
+  <!-- Interactive Assessment Runner Modal -->
+  <div id="quiz-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quiz-modal-title">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <span id="quiz-type-badge" class="domain-badge">Assessment</span>
+          <h3 id="quiz-modal-title" style="margin:0.25rem 0 0;">Assessment</h3>
+        </div>
+        <button type="button" class="icon-btn" id="close-quiz-modal-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="quiz-loading" class="state-box hidden" role="status">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Loading assessment questions...</p>
+        </div>
+
+        <div id="quiz-error" class="error-banner hidden" role="alert">
+          <div id="quiz-error-text"></div>
+        </div>
+
+        <form id="quiz-form" class="hidden"></form>
+
+        <div id="quiz-result" class="hidden"></div>
+      </div>
+    </div>
   </div>
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

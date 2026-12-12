@@ -68,12 +68,12 @@ async function tryRefreshSession() {
   }
 }
 
-async function request(url, options = {}, { retryOn401 = true } = {}) {
+async function request(url, options = {}, { retryOn401 = true, isFormData = false } = {}) {
   const stored = readStoredSession();
   const accessToken = stored?.session?.access_token;
 
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...(options.headers || {}),
   };
@@ -92,10 +92,15 @@ async function request(url, options = {}, { retryOn401 = true } = {}) {
     );
   }
 
-  if (response.status === 401 && retryOn401 && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
+  if (
+    response.status === 401 &&
+    retryOn401 &&
+    !url.includes('/auth/login') &&
+    !url.includes('/auth/refresh')
+  ) {
     const refreshed = await tryRefreshSession();
     if (refreshed?.session?.access_token) {
-      return request(url, options, { retryOn401: false });
+      return request(url, options, { retryOn401: false, isFormData });
     }
   }
 
@@ -119,6 +124,46 @@ async function request(url, options = {}, { retryOn401 = true } = {}) {
   return payload;
 }
 
+async function downloadProtectedBlob(url, filenameFallback) {
+  const stored = readStoredSession();
+  const accessToken = stored?.session?.access_token;
+
+  const doFetch = (token) =>
+    fetch(url, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+  let response = await doFetch(accessToken);
+  if (response.status === 401) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed?.session?.access_token) {
+      response = await doFetch(refreshed.session.access_token);
+    }
+  }
+
+  if (!response.ok) {
+    let errMsg = `Download failed (HTTP ${response.status}).`;
+    try {
+      const json = await response.json();
+      if (json?.error?.message) errMsg = json.error.message;
+    } catch {
+      // Ignore non-JSON error
+    }
+    throw new ApiError(errMsg, response.status, 'DOWNLOAD_ERROR');
+  }
+
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filenameFallback;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+}
+
 window.CourseApi = {
   ApiError,
   API_ROOT,
@@ -127,7 +172,7 @@ window.CourseApi = {
   saveStoredSession,
   clearStoredSession,
 
-  // Public Courses & Syllabus
+  // Public Courses & Syllabus (NO protected learning materials or assessments)
   async getAllCourses({ search = '', domain = 'all', page = 1, limit = 20 } = {}) {
     const params = new URLSearchParams();
     if (search.trim()) params.set('search', search.trim());
@@ -141,31 +186,19 @@ window.CourseApi = {
     return request(`${API_ROOT}/courses/${encodeURIComponent(id)}`, { method: 'GET' });
   },
 
-  async getCourseWeeks(id) {
-    return request(`${API_ROOT}/courses/${encodeURIComponent(id)}/weeks`, { method: 'GET' });
-  },
-
   async getCourseSyllabus(id) {
     return request(`${API_ROOT}/courses/${encodeURIComponent(id)}/syllabus`, { method: 'GET' });
   },
 
-  // Enrollments (uses JWT automatically when logged in, or visitor_id when logged out)
-  async getEnrollments(visitorId) {
-    const stored = readStoredSession();
-    if (stored?.session?.access_token) {
-      return request(`${API_ROOT}/enrollments`, { method: 'GET' });
-    }
-    const params = new URLSearchParams({ visitor_id: visitorId });
-    return request(`${API_ROOT}/enrollments?${params.toString()}`, { method: 'GET' });
+  // Enrollments (Protected — authenticated students only)
+  async getEnrollments() {
+    return request(`${API_ROOT}/enrollments`, { method: 'GET' });
   },
 
-  async enrollCourse(visitorId, courseId) {
+  async enrollCourse(courseId) {
     return request(`${API_ROOT}/enrollments`, {
       method: 'POST',
-      body: JSON.stringify({
-        visitor_id: visitorId,
-        course_id: courseId,
-      }),
+      body: JSON.stringify({ course_id: courseId }),
     });
   },
 
@@ -176,9 +209,7 @@ window.CourseApi = {
       { method: 'POST', body: JSON.stringify({ full_name, email, password }) },
       { retryOn401: false }
     );
-    if (res?.data?.session) {
-      saveStoredSession(res.data);
-    }
+    if (res?.data?.session) saveStoredSession(res.data);
     return res;
   },
 
@@ -188,9 +219,7 @@ window.CourseApi = {
       { method: 'POST', body: JSON.stringify({ email, password }) },
       { retryOn401: false }
     );
-    if (res?.data?.session) {
-      saveStoredSession(res.data);
-    }
+    if (res?.data?.session) saveStoredSession(res.data);
     return res;
   },
 
@@ -237,36 +266,100 @@ window.CourseApi = {
     });
   },
 
-  // Dashboard & Course Progress (Protected)
+  // Dashboard Summary (Protected)
   async getDashboard() {
     return request(`${API_ROOT}/progress/dashboard`, { method: 'GET' });
   },
 
-  async getCourseProgress(courseId) {
-    return request(`${API_ROOT}/progress/${encodeURIComponent(courseId)}`, { method: 'GET' });
+  // Task 5 Protected LMS APIs
+  async getLmsCourseWorkspace(courseId) {
+    return request(`${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}`, { method: 'GET' });
   },
 
-  async toggleModuleProgress(courseId, topicId, completed) {
+  async getLmsModuleContent(courseId, moduleId) {
     return request(
-      `${API_ROOT}/progress/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(topicId)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify({ completed }),
-      }
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}`,
+      { method: 'GET' }
     );
   },
 
-  async submitAssignment(courseId, weekNumber) {
-    return request(`${API_ROOT}/progress/${encodeURIComponent(courseId)}/assignments`, {
-      method: 'POST',
-      body: JSON.stringify({ week_number: weekNumber }),
-    });
+  async downloadModulePdf(courseId, moduleId, moduleNumber) {
+    return downloadProtectedBlob(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/pdf`,
+      `FreeCourseHub-Module-${moduleNumber || 'Guide'}.pdf`
+    );
   },
 
-  async submitAssessment(courseId, { week_number, score, max_score = 100 }) {
-    return request(`${API_ROOT}/progress/${encodeURIComponent(courseId)}/assessments`, {
-      method: 'POST',
-      body: JSON.stringify({ week_number, score, max_score }),
-    });
+  async getModuleAssessment(courseId, moduleId) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/assessment`,
+      { method: 'GET' }
+    );
+  },
+
+  async submitModuleAssessment(courseId, moduleId, answers) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/assessment`,
+      { method: 'POST', body: JSON.stringify({ answers }) }
+    );
+  },
+
+  async getWeeklyAssessment(courseId, weekNumber) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/weeks/${encodeURIComponent(weekNumber)}/assessment`,
+      { method: 'GET' }
+    );
+  },
+
+  async submitWeeklyAssessment(courseId, weekNumber, answers) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/weeks/${encodeURIComponent(weekNumber)}/assessment`,
+      { method: 'POST', body: JSON.stringify({ answers }) }
+    );
+  },
+
+  async submitAssignment(courseId, assignmentId, { answerText, file }) {
+    const formData = new FormData();
+    formData.append('answer_text', answerText || '');
+    if (file) {
+      formData.append('file', file);
+    }
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(assignmentId)}/submit`,
+      { method: 'POST', body: formData },
+      { isFormData: true }
+    );
+  },
+
+  async downloadAssignmentFile(courseId, assignmentId, fileName) {
+    return downloadProtectedBlob(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(assignmentId)}/file`,
+      fileName || 'assignment-submission'
+    );
+  },
+
+  async getFinalAssessment(courseId) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/final-assessment`,
+      { method: 'GET' }
+    );
+  },
+
+  async submitFinalAssessment(courseId, answers) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/final-assessment`,
+      { method: 'POST', body: JSON.stringify({ answers }) }
+    );
+  },
+
+  async getCertificates() {
+    return request(`${API_ROOT}/lms/certificates`, { method: 'GET' });
+  },
+
+  async downloadCertificatePdf(certificateId, certificateCode) {
+    return downloadProtectedBlob(
+      `${API_ROOT}/lms/certificates/${encodeURIComponent(certificateId)}/download`,
+      `${certificateCode || 'FreeCourseHub-Certificate'}.pdf`
+    );
   },
 };

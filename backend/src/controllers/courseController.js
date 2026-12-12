@@ -296,8 +296,26 @@ async function getCourseSyllabus(req, res, next) {
       }
     }
 
+    const { data: modules } = await supabase
+      .from('course_modules')
+      .select('week_id, module_number, title')
+      .eq('course_id', id)
+      .order('module_number', { ascending: true });
+
+    const modulesByWeekId = new Map();
+    for (const m of modules || []) {
+      if (!modulesByWeekId.has(m.week_id)) {
+        modulesByWeekId.set(m.week_id, []);
+      }
+      modulesByWeekId.get(m.week_id).push({
+        module_number: m.module_number,
+        title: m.title,
+      });
+    }
+
     const structuredWeeks = weeks.map((week) => ({
       ...week,
+      modules: modulesByWeekId.get(week.id) || [],
       topics: topicsByWeekId.get(week.id) || [],
     }));
 
