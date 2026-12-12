@@ -1,13 +1,14 @@
 {
   "info": {
-    "name": "FreeCourse Hub REST API",
+    "name": "FreeCourse Hub REST API (Tasks 3 & 4)",
     "_postman_id": "f4c8e2a1-7b2d-4c91-9b1f-3e5d7a8c9f01",
-    "description": "Postman collection for FreeCourse Hub platform-owned courses, weekly syllabi, and Supabase enrollments.",
+    "description": "Postman collection for FreeCourse Hub Courses, Weekly Syllabi, Supabase Auth, Student Profile, Enrollments, and Course Progress APIs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "https://freecoursehub.onrender.com", "type": "string" },
+    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
     { "key": "courseId", "value": "", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
     { "key": "visitorId", "value": "visitor-postman-demo", "type": "string" }
   ],
   "item": [
@@ -15,15 +16,75 @@
       "name": "1. Health Check",
       "request": {
         "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/health",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "health"]
-        }
+        "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
       }
     },
     {
-      "name": "2. Get All Courses",
+      "name": "2. Auth - Sign Up",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.session?.access_token) pm.collectionVariables.set('accessToken', json.data.session.access_token);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Demo Student\",\n  \"email\": \"demo.student@example.com\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/signup", "host": ["{{baseUrl}}"], "path": ["api", "auth", "signup"] }
+      }
+    },
+    {
+      "name": "3. Auth - Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.session?.access_token) pm.collectionVariables.set('accessToken', json.data.session.access_token);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"demo.student@example.com\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "4. Auth - Me (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] }
+      }
+    },
+    {
+      "name": "5. Profile - Get (Protected)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/profile", "host": ["{{baseUrl}}"], "path": ["api", "profile"] }
+      }
+    },
+    {
+      "name": "6. Get All Courses",
       "event": [
         {
           "listen": "test",
@@ -40,127 +101,38 @@
       ],
       "request": {
         "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/courses",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses"]
-        }
+        "url": { "raw": "{{baseUrl}}/api/courses", "host": ["{{baseUrl}}"], "path": ["api", "courses"] }
       }
     },
     {
-      "name": "3. Create Course",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "const json = pm.response.json();",
-              "if (json?.data?.id) pm.collectionVariables.set('courseId', json.data.id);"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
+      "name": "7. Enroll Student in Course (Protected)",
       "request": {
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"course_name\": \"SQL and Relational Databases\",\n  \"domain\": \"Data Science\",\n  \"description\": \"Learn PostgreSQL tables, primary keys, foreign keys, and SQL queries.\",\n  \"duration_weeks\": 5,\n  \"certificate_available\": true,\n  \"course_image\": \"https://placehold.co/600x360/1d4ed8/ffffff.png?text=SQL+Databases\"\n}"
+          "raw": "{\n  \"course_id\": \"{{courseId}}\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/courses",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses"]
-        }
+        "url": { "raw": "{{baseUrl}}/api/enrollments", "host": ["{{baseUrl}}"], "path": ["api", "enrollments"] }
       }
     },
     {
-      "name": "4. Get Course By ID",
+      "name": "8. Progress - Student Dashboard (Protected)",
       "request": {
         "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses", "{{courseId}}"]
-        }
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/progress/dashboard", "host": ["{{baseUrl}}"], "path": ["api", "progress", "dashboard"] }
       }
     },
     {
-      "name": "5. Get Course Weeks",
+      "name": "9. Progress - Course Details (Protected)",
       "request": {
         "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/courses/{{courseId}}/weeks",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses", "{{courseId}}", "weeks"]
-        }
-      }
-    },
-    {
-      "name": "6. Get Course Syllabus",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/courses/{{courseId}}/syllabus",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses", "{{courseId}}", "syllabus"]
-        }
-      }
-    },
-    {
-      "name": "7. Enroll Visitor in Course",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"visitor_id\": \"{{visitorId}}\",\n  \"course_id\": \"{{courseId}}\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/enrollments",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "enrollments"]
-        }
-      }
-    },
-    {
-      "name": "8. Get Visitor Enrollments",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/enrollments?visitor_id={{visitorId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "enrollments"],
-          "query": [{ "key": "visitor_id", "value": "{{visitorId}}" }]
-        }
-      }
-    },
-    {
-      "name": "9. Update Course",
-      "request": {
-        "method": "PUT",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"course_name\": \"SQL and Relational Databases (Updated)\",\n  \"domain\": \"Data Science\",\n  \"description\": \"Updated PostgreSQL tables, foreign keys, and query design.\",\n  \"duration_weeks\": 6,\n  \"certificate_available\": true,\n  \"course_image\": \"https://placehold.co/600x360/1d4ed8/ffffff.png?text=SQL+Databases\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses", "{{courseId}}"]
-        }
-      }
-    },
-    {
-      "name": "10. Delete Course",
-      "request": {
-        "method": "DELETE",
-        "url": {
-          "raw": "{{baseUrl}}/api/courses/{{courseId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "courses", "{{courseId}}"]
-        }
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/progress/{{courseId}}", "host": ["{{baseUrl}}"], "path": ["api", "progress", "{{courseId}}"] }
       }
     }
   ]

@@ -52,4 +52,5 @@
   });
 
   initThemeToggle();
+  window.AppUI.syncNavbarAuth();
 })();

@@ -90,6 +90,7 @@
     enrolledEmpty.classList.add('hidden');
     enrolledGrid.classList.remove('hidden');
 
+    const loggedIn = window.AppUI.isLoggedIn();
     enrolledGrid.innerHTML = enrollments
       .filter((item) => item.course)
       .map((item) => {
@@ -97,9 +98,13 @@
         const imgSrc = resolveCourseImage(course);
         const fallbackSrc = buildCourseBannerSvg(course.course_name, course.domain);
         const duration = Number(course.duration_weeks) || 4;
+        const targetHref = loggedIn
+          ? `./course-dashboard.html?courseId=${encodeURIComponent(course.id)}`
+          : `./syllabus.html?id=${encodeURIComponent(course.id)}`;
+        const ctaLabel = loggedIn ? 'Open Course Dashboard' : 'View Syllabus';
         return `
           <article class="course-card enrolled-card" data-enrolled-id="${escapeHtml(course.id)}">
-            <a href="./syllabus.html?id=${encodeURIComponent(course.id)}" class="enrolled-card-link">
+            <a href="${targetHref}" class="enrolled-card-link">
               <div class="course-image-wrap">
                 <img
                   src="${escapeHtml(imgSrc)}"
@@ -118,7 +123,7 @@
                 <p class="course-provider">FreeCourse Hub Course</p>
               </div>
               <div class="course-actions">
-                <span class="btn btn-secondary btn-sm btn-primary-full">View Syllabus</span>
+                <span class="btn btn-secondary btn-sm btn-primary-full">${ctaLabel}</span>
               </div>
             </a>
           </article>
@@ -233,5 +238,6 @@
   retryFetchBtn.addEventListener('click', fetchCourses);
 
   initThemeToggle();
+  window.AppUI.syncNavbarAuth();
   Promise.all([fetchEnrollments(), fetchCourses()]);
 })();

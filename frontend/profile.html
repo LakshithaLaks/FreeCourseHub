@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Student Profile</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="dashboard-shell">
+    <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Student sidebar">
+      <div class="sidebar-student-card">
+        <p id="sidebar-name" class="sidebar-student-name">Student</p>
+        <p id="sidebar-email" class="sidebar-student-email"></p>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="./dashboard.html" class="sidebar-link">Dashboard Overview</a>
+        <a href="./dashboard.html#my-courses" class="sidebar-link">My Courses</a>
+        <a href="./profile.html" class="sidebar-link active">Student Profile</a>
+        <a href="./courses.html" class="sidebar-link">Browse Catalog</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" data-theme-toggle class="btn btn-outline btn-sm">Dark Mode</button>
+        <button type="button" data-logout-btn class="btn btn-danger btn-sm">Logout</button>
+      </div>
+    </aside>
+
+    <main class="dashboard-main">
+      <button type="button" id="mobile-sidebar-btn" class="btn btn-outline btn-sm mobile-sidebar-toggle">
+        &#9776; Menu
+      </button>
+
+      <div class="section-header-row">
+        <div>
+          <h1>Student Profile</h1>
+          <p class="muted-text">View your account details, enrolled courses, and update permitted profile information.</p>
+        </div>
+      </div>
+
+      <div id="profile-loading" class="state-box" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading your profile from Supabase...</p>
+      </div>
+
+      <div id="profile-error" class="error-banner hidden" role="alert">
+        <div>
+          <strong>Unable to load profile</strong>
+          <p id="profile-error-text"></p>
+        </div>
+      </div>
+
+      <div id="profile-content" class="profile-grid hidden">
+        <!-- Profile Summary & Edit Form -->
+        <section class="card-panel">
+          <h2 style="margin:0 0 1rem;">Personal Information</h2>
+
+          <div id="profile-form-error" class="error-banner hidden" role="alert">
+            <div id="profile-form-error-text"></div>
+          </div>
+          <div id="profile-form-success" class="form-success hidden" role="status" style="margin-bottom:1rem;"></div>
+
+          <form id="profile-form" class="contact-form" novalidate>
+            <div class="form-field">
+              <label for="profile-name">Full Name <span class="required">*</span></label>
+              <input type="text" id="profile-name" required />
+            </div>
+
+            <div class="form-field">
+              <label for="profile-email">Email Address</label>
+              <input type="email" id="profile-email" disabled />
+            </div>
+
+            <div class="form-field">
+              <label for="profile-reg-date">Registration Date</label>
+              <input type="text" id="profile-reg-date" disabled />
+            </div>
+
+            <div class="form-field">
+              <label for="profile-status">Learning Status</label>
+              <select id="profile-status">
+                <option value="Active Learner">Active Learner</option>
+                <option value="Completed Goal">Completed Goal</option>
+                <option value="Taking a Break">Taking a Break</option>
+              </select>
+            </div>
+
+            <button type="submit" id="profile-save-btn" class="btn btn-primary">
+              Save Profile Changes
+            </button>
+          </form>
+        </section>
+
+        <!-- Enrolled Courses Summary on Profile -->
+        <section class="card-panel">
+          <h2 style="margin:0 0 0.4rem;">Enrolled Courses</h2>
+          <p id="profile-courses-summary" class="muted-text" style="margin:0 0 1rem;"></p>
+
+          <div id="profile-courses-empty" class="state-box hidden">
+            <p class="muted-text" style="margin:0;">You are not enrolled in any courses yet.</p>
+            <a href="./courses.html" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">Explore Courses</a>
+          </div>
+
+          <div id="profile-courses-list" class="notes-list"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/profile.js"></script>
+</body>
+</html>

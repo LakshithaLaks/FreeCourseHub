@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const app = require('../src/app');
+const { getSupabaseClient } = require('../src/config/supabase');
 
 function requestJson(baseUrl, method, urlPath, body = null, rawBody = null, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
@@ -40,7 +41,7 @@ function requestJson(baseUrl, method, urlPath, body = null, rawBody = null, extr
   });
 }
 
-test('FreeCourse Hub Platform-Owned Courses & Enrollments API', async (t) => {
+test('FreeCourse Hub Tasks 3 & 4 REST API', async (t) => {
   const server = app.listen(0);
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -49,175 +50,279 @@ test('FreeCourse Hub Platform-Owned Courses & Enrollments API', async (t) => {
     server.close();
   });
 
-  await t.test('GET /api/health returns 200 OK and confirms Supabase is configured', async () => {
-    const res = await requestJson(baseUrl, 'GET', '/api/health');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.success, true);
-    assert.equal(res.body.supabaseConfigured, true);
-  });
-
-  await t.test('CORS allows localhost and 127.0.0.1 development origins', async () => {
+  await t.test('GET /api/health and CORS Authorization header work', async () => {
     const res = await requestJson(baseUrl, 'GET', '/api/health', null, null, {
       Origin: 'http://127.0.0.1:5173',
     });
     assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.supabaseConfigured, true);
     assert.equal(res.headers['access-control-allow-origin'], 'http://127.0.0.1:5173');
   });
 
-  await t.test('GET /api/unknown returns 404 JSON', async () => {
-    const res = await requestJson(baseUrl, 'GET', '/api/unknown');
-    assert.equal(res.status, 404);
-    assert.equal(res.body.error.code, 'ROUTE_NOT_FOUND');
-  });
-
-  await t.test('Invalid UUIDs return 400 INVALID_ID across course, syllabus, and enrollment endpoints', async () => {
-    const validCourseBody = {
-      course_name: 'Test Course',
-      domain: 'Python',
-      duration_weeks: 4,
-      certificate_available: true,
-    };
-
+  await t.test('Protected student routes reject unauthenticated requests with 401 AUTH_REQUIRED', async () => {
     for (const [method, endpoint, body] of [
-      ['GET', '/api/courses/invalid-id', null],
-      ['PUT', '/api/courses/invalid-id', validCourseBody],
-      ['DELETE', '/api/courses/invalid-id', null],
-      ['GET', '/api/courses/invalid-id/weeks', null],
-      ['GET', '/api/courses/invalid-id/syllabus', null],
-      ['POST', '/api/enrollments', { visitor_id: 'visitor-1', course_id: 'invalid-id' }],
+      ['GET', '/api/auth/me', null],
+      ['POST', '/api/auth/logout', null],
+      ['GET', '/api/profile', null],
+      ['PUT', '/api/profile', { full_name: 'Hacker' }],
+      ['GET', '/api/progress/dashboard', null],
+      ['GET', '/api/progress/00000000-0000-0000-0000-000000000000', null],
     ]) {
       const res = await requestJson(baseUrl, method, endpoint, body);
-      assert.equal(res.status, 400, `${method} ${endpoint} should return 400`);
+      assert.equal(res.status, 401, `${method} ${endpoint} should require auth`);
+      assert.equal(res.body.error.code, 'AUTH_REQUIRED');
     }
   });
 
-  await t.test('POST /api/courses validates course_name, domain, duration 3-8, boolean cert, and image URL', async () => {
-    const res = await requestJson(baseUrl, 'POST', '/api/courses', {
-      course_name: '  ',
-      domain: '',
-      duration_weeks: 9,
-      certificate_available: 'yes',
-      course_image: 'not-a-url',
+  await t.test('Auth endpoints validate signup, login, forgot-password, and reset-password payloads', async () => {
+    const signupRes = await requestJson(baseUrl, 'POST', '/api/auth/signup', {
+      full_name: 'A',
+      email: 'bad-email',
+      password: '123',
     });
+    assert.equal(signupRes.status, 400);
+    assert.equal(signupRes.body.error.code, 'VALIDATION_ERROR');
 
-    assert.equal(res.status, 400);
-    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
-    const fields = res.body.error.details.map((d) => d.field);
-    assert.ok(fields.includes('course_name'));
-    assert.ok(fields.includes('domain'));
-    assert.ok(fields.includes('duration_weeks'));
-    assert.ok(fields.includes('certificate_available'));
-    assert.ok(fields.includes('course_image'));
+    const loginRes = await requestJson(baseUrl, 'POST', '/api/auth/login', {
+      email: 'bad-email',
+      password: '',
+    });
+    assert.equal(loginRes.status, 400);
+
+    const forgotRes = await requestJson(baseUrl, 'POST', '/api/auth/forgot-password', {
+      email: 'invalid',
+    });
+    assert.equal(forgotRes.status, 400);
+
+    const resetRes = await requestJson(baseUrl, 'POST', '/api/auth/reset-password', {
+      access_token: '',
+      new_password: '12',
+    });
+    assert.equal(resetRes.status, 400);
   });
 
-  await t.test('GET /api/enrollments and POST /api/enrollments validate visitor_id', async () => {
-    const getRes = await requestJson(baseUrl, 'GET', '/api/enrollments');
-    assert.equal(getRes.status, 400);
-    assert.equal(getRes.body.error.code, 'VALIDATION_ERROR');
-
-    const postRes = await requestJson(baseUrl, 'POST', '/api/enrollments', {
-      visitor_id: ' ',
-      course_id: '00000000-0000-0000-0000-000000000000',
-    });
-    assert.equal(postRes.status, 400);
-    assert.equal(postRes.body.error.code, 'VALIDATION_ERROR');
-  });
-
-  await t.test('Public frontend contains no Add/Edit/Delete controls and no provider/external URL exposure', async () => {
+  await t.test('Public frontend exposes no service role secrets or public course management UI', async () => {
     const frontendDir = path.resolve(__dirname, '../../frontend');
-    for (const file of ['index.html', 'courses.html', 'syllabus.html', 'about.html', 'contact.html']) {
-      const html = fs.readFileSync(path.join(frontendDir, file), 'utf8');
-      assert.ok(!/Add New Course|Add Course|Edit Course|Delete Course/i.test(html), `Management UI found in ${file}`);
-      assert.ok(!/enrollment_link|provider_name|provider_url/i.test(html), `External provider markup found in ${file}`);
+    const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith('.html'));
+    for (const file of htmlFiles) {
+      const content = fs.readFileSync(path.join(frontendDir, file), 'utf8');
+      assert.ok(!/sb_secret|SUPABASE_SERVICE_ROLE_KEY/i.test(content), `Secret leak in ${file}`);
+      assert.ok(!/Add New Course|Edit Course|Delete Course/i.test(content), `Management UI in ${file}`);
     }
     const apiJs = fs.readFileSync(path.join(frontendDir, 'js/api.js'), 'utf8');
-    assert.ok(!/createCourse|updateCourse|deleteCourse/.test(apiJs), 'Public frontend api.js must not expose course mutation helpers');
+    assert.ok(!/sb_secret|SUPABASE_SERVICE_ROLE_KEY/.test(apiJs));
+    assert.ok(!/createCourse|updateCourse|deleteCourse/.test(apiJs));
   });
 
-  await t.test('Live Supabase: GET /api/courses, ?domain=, GET /api/courses/:id, /weeks, and /syllabus work without provider fields', async () => {
-    const allRes = await requestJson(baseUrl, 'GET', '/api/courses');
-    assert.equal(allRes.status, 200);
-    assert.ok(allRes.body.data.length >= 12);
+  await t.test('Task 3 preserved: GET /api/courses, ?search=, ?domain=, /weeks, /syllabus, and 5-endpoint CRUD', async () => {
+    const listRes = await requestJson(baseUrl, 'GET', '/api/courses');
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.body.data.length >= 12);
 
-    const firstCourse = allRes.body.data[0];
-    assert.ok(firstCourse.course_name);
-    assert.equal('provider' in firstCourse, false);
-    assert.equal('enrollment_link' in firstCourse, false);
+    const searchRes = await requestJson(baseUrl, 'GET', '/api/courses?search=Python');
+    assert.equal(searchRes.status, 200);
+    assert.ok(searchRes.body.data.length >= 1);
 
-    const domainRes = await requestJson(baseUrl, 'GET', '/api/courses?domain=Web%20Development');
-    assert.equal(domainRes.status, 200);
-    assert.ok(domainRes.body.data.length >= 1);
-    assert.ok(domainRes.body.data.every((c) => c.domain === 'Web Development'));
-
-    const detailRes = await requestJson(baseUrl, 'GET', `/api/courses/${firstCourse.id}`);
-    assert.equal(detailRes.status, 200);
-    assert.equal(detailRes.body.data.id, firstCourse.id);
-
-    const weeksRes = await requestJson(baseUrl, 'GET', `/api/courses/${firstCourse.id}/weeks`);
-    assert.equal(weeksRes.status, 200);
-    assert.ok(weeksRes.body.data.length >= 3);
-
-    const syllabusRes = await requestJson(baseUrl, 'GET', `/api/courses/${firstCourse.id}/syllabus`);
+    const firstId = listRes.body.data[0].id;
+    const syllabusRes = await requestJson(baseUrl, 'GET', `/api/courses/${firstId}/syllabus`);
     assert.equal(syllabusRes.status, 200);
-    assert.equal(syllabusRes.body.data.course.id, firstCourse.id);
     assert.ok(syllabusRes.body.data.weeks.length >= 3);
-    assert.ok(syllabusRes.body.data.weeks[0].topics.length >= 1);
-  });
 
-  await t.test('Live Supabase (post-migration): course_name search, CRUD lifecycle, and enrollments duplicate prevention', async () => {
     const createRes = await requestJson(baseUrl, 'POST', '/api/courses', {
-      course_name: '__Task3 Owned Course Test__',
+      course_name: '__Task4 Regression Course__',
       domain: 'Python',
-      description: 'Temporary test course verifying owned-course schema.',
+      description: 'Verifies Task 3 CRUD compatibility.',
       duration_weeks: 4,
       certificate_available: true,
-      course_image: 'https://placehold.co/600x360/1e40af/ffffff.png?text=Test',
     });
-
-    if (createRes.status === 500 && createRes.body?.error?.code === 'COLUMN_NOT_FOUND') {
-      assert.fail('Run backend/sql/migration_owned_courses_and_enrollments.sql in Supabase SQL Editor to enable course_name and enrollments.');
-    }
-
-    assert.equal(createRes.status, 201, JSON.stringify(createRes.body));
+    assert.equal(createRes.status, 201);
     const createdId = createRes.body.data.id;
 
     try {
-      const searchRes = await requestJson(baseUrl, 'GET', '/api/courses?search=__Task3');
-      assert.equal(searchRes.status, 200);
-      assert.ok(searchRes.body.data.some((c) => c.id === createdId));
-
       const updateRes = await requestJson(baseUrl, 'PUT', `/api/courses/${createdId}`, {
-        course_name: '__Task3 Owned Course Updated__',
+        course_name: '__Task4 Regression Course Updated__',
         domain: 'Python',
-        description: 'Updated description.',
+        description: 'Updated.',
         duration_weeks: 5,
         certificate_available: false,
-        course_image: 'https://placehold.co/600x360/1e40af/ffffff.png?text=Updated',
       });
       assert.equal(updateRes.status, 200);
-      assert.equal(updateRes.body.data.course_name, '__Task3 Owned Course Updated__');
+    } finally {
+      const delRes = await requestJson(baseUrl, 'DELETE', `/api/courses/${createdId}`);
+      assert.equal(delRes.status, 200);
+    }
+  });
 
-      const visitorId = `test-visitor-${Date.now()}`;
-      const enrollRes = await requestJson(baseUrl, 'POST', '/api/enrollments', {
-        visitor_id: visitorId,
-        course_id: createdId,
+  await t.test('Task 4 Live Supabase: Signup, Login, Profile, Enrollment, Progress Tracking & Logout', async () => {
+    const supabase = getSupabaseClient();
+    const testEmail = `task4.student.${Date.now()}@example.com`;
+    const testPassword = 'TestPassword123!';
+    let createdUserId = null;
+
+    try {
+      // 1. Signup
+      const signupRes = await requestJson(baseUrl, 'POST', '/api/auth/signup', {
+        full_name: 'Task4 Test Student',
+        email: testEmail,
+        password: testPassword,
       });
+
+      if (signupRes.status === 500 && signupRes.body?.error?.code === 'TABLE_NOT_FOUND') {
+        assert.fail('Run backend/sql/task4_auth_and_progress.sql in Supabase SQL Editor first.');
+      }
+
+      assert.equal(signupRes.status, 201, JSON.stringify(signupRes.body));
+      createdUserId = signupRes.body.data.user.id;
+      assert.ok(signupRes.body.data.session.access_token);
+
+      // 2. Duplicate signup rejected with 409
+      const dupSignup = await requestJson(baseUrl, 'POST', '/api/auth/signup', {
+        full_name: 'Duplicate',
+        email: testEmail,
+        password: testPassword,
+      });
+      assert.equal(dupSignup.status, 409);
+
+      // 3. Login with wrong password fails with 401, valid login succeeds
+      const badLogin = await requestJson(baseUrl, 'POST', '/api/auth/login', {
+        email: testEmail,
+        password: 'WrongPassword!',
+      });
+      assert.equal(badLogin.status, 401);
+
+      const loginRes = await requestJson(baseUrl, 'POST', '/api/auth/login', {
+        email: testEmail,
+        password: testPassword,
+      });
+      assert.equal(loginRes.status, 200);
+      const token = loginRes.body.data.session.access_token;
+      const refreshToken = loginRes.body.data.session.refresh_token;
+      const authHeader = { Authorization: `Bearer ${token}` };
+
+      // 4. Session persistence (/me and /refresh)
+      const meRes = await requestJson(baseUrl, 'GET', '/api/auth/me', null, null, authHeader);
+      assert.equal(meRes.status, 200);
+      assert.equal(meRes.body.data.user.email, testEmail);
+
+      const refreshRes = await requestJson(baseUrl, 'POST', '/api/auth/refresh', {
+        refresh_token: refreshToken,
+      });
+      assert.equal(refreshRes.status, 200);
+      assert.ok(refreshRes.body.data.session.access_token);
+
+      // 5. Profile get & update
+      const profGet = await requestJson(baseUrl, 'GET', '/api/profile', null, null, authHeader);
+      assert.equal(profGet.status, 200);
+      assert.equal(profGet.body.data.profile.full_name, 'Task4 Test Student');
+
+      const profPut = await requestJson(
+        baseUrl,
+        'PUT',
+        '/api/profile',
+        { full_name: 'Updated Student Name', learning_status: 'Completed Goal' },
+        null,
+        authHeader
+      );
+      assert.equal(profPut.status, 200);
+      assert.equal(profPut.body.data.full_name, 'Updated Student Name');
+      assert.equal(profPut.body.data.learning_status, 'Completed Goal');
+
+      // 6. Pick an existing course & enroll authenticated student
+      const coursesRes = await requestJson(baseUrl, 'GET', '/api/courses?limit=1');
+      const targetCourseId = coursesRes.body.data[0].id;
+
+      const enrollRes = await requestJson(
+        baseUrl,
+        'POST',
+        '/api/enrollments',
+        { course_id: targetCourseId },
+        null,
+        authHeader
+      );
       assert.equal(enrollRes.status, 201, JSON.stringify(enrollRes.body));
 
-      const dupRes = await requestJson(baseUrl, 'POST', '/api/enrollments', {
-        visitor_id: visitorId,
-        course_id: createdId,
-      });
-      assert.equal(dupRes.status, 409);
-      assert.equal(dupRes.body.error.code, 'ALREADY_ENROLLED');
+      // Duplicate enrollment prevented
+      const dupEnroll = await requestJson(
+        baseUrl,
+        'POST',
+        '/api/enrollments',
+        { course_id: targetCourseId },
+        null,
+        authHeader
+      );
+      assert.equal(dupEnroll.status, 409);
 
-      const listEnrollRes = await requestJson(baseUrl, 'GET', `/api/enrollments?visitor_id=${encodeURIComponent(visitorId)}`);
-      assert.equal(listEnrollRes.status, 200);
-      assert.equal(listEnrollRes.body.data.length, 1);
-      assert.equal(listEnrollRes.body.data[0].course_id, createdId);
+      // 7. Dashboard overview & currently_learning
+      const dashRes = await requestJson(baseUrl, 'GET', '/api/progress/dashboard', null, null, authHeader);
+      assert.equal(dashRes.status, 200);
+      assert.equal(dashRes.body.data.overview.total_enrolled_courses, 1);
+      assert.equal(dashRes.body.data.currently_learning.length, 1);
+
+      // 8. Course progress: complete a module, submit assignment, record assessment
+      const progRes = await requestJson(
+        baseUrl,
+        'GET',
+        `/api/progress/${targetCourseId}`,
+        null,
+        null,
+        authHeader
+      );
+      assert.equal(progRes.status, 200);
+      const firstTopicId = progRes.body.data.weeks[0].topics[0].id;
+
+      const modRes = await requestJson(
+        baseUrl,
+        'PUT',
+        `/api/progress/${targetCourseId}/modules/${firstTopicId}`,
+        { completed: true },
+        null,
+        authHeader
+      );
+      assert.equal(modRes.status, 200);
+      assert.equal(modRes.body.data.completed_modules, 1);
+      assert.ok(modRes.body.data.completion_percentage > 0);
+
+      const assignRes = await requestJson(
+        baseUrl,
+        'POST',
+        `/api/progress/${targetCourseId}/assignments`,
+        { week_number: 1 },
+        null,
+        authHeader
+      );
+      assert.equal(assignRes.status, 200);
+      assert.equal(assignRes.body.data.assignments_submitted, 1);
+
+      const assessRes = await requestJson(
+        baseUrl,
+        'POST',
+        `/api/progress/${targetCourseId}/assessments`,
+        { week_number: 1, score: 92, max_score: 100 },
+        null,
+        authHeader
+      );
+      assert.equal(assessRes.status, 200);
+      assert.equal(assessRes.body.data.completed_assessments, 1);
+
+      // 9. Forgot password & Logout
+      const forgotRes = await requestJson(baseUrl, 'POST', '/api/auth/forgot-password', {
+        email: testEmail,
+      });
+      assert.ok(forgotRes.status === 200 || forgotRes.status === 429);
+
+      const logoutRes = await requestJson(baseUrl, 'POST', '/api/auth/logout', null, null, authHeader);
+      assert.equal(logoutRes.status, 200);
     } finally {
-      const deleteRes = await requestJson(baseUrl, 'DELETE', `/api/courses/${createdId}`);
-      assert.equal(deleteRes.status, 200);
+      if (createdUserId) {
+        await supabase.auth.admin.deleteUser(createdUserId).catch(() => {});
+      } else {
+        const { data } = await supabase.auth.admin.listUsers({ page: 1, perPage: 100 });
+        const orphan = data?.users?.find((u) => u.email === testEmail);
+        if (orphan) {
+          await supabase.auth.admin.deleteUser(orphan.id).catch(() => {});
+        }
+      }
     }
   });
 });

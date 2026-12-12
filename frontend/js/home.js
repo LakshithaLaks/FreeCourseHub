@@ -82,5 +82,6 @@
   retryBtn.addEventListener('click', loadFeaturedCourses);
 
   initThemeToggle();
+  window.AppUI.syncNavbarAuth();
   loadFeaturedCourses();
 })();

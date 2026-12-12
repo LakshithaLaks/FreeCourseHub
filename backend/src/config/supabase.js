@@ -3,21 +3,20 @@ const { config, isSupabaseConfigured } = require('./env');
 
 let supabaseClient = null;
 
+const CLIENT_OPTIONS = {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+};
+
 if (isSupabaseConfigured()) {
-  supabaseClient = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  supabaseClient = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, CLIENT_OPTIONS);
 }
 
-/**
- * Returns the initialized Supabase client or throws a structured 500 error
- * if environment credentials have not been configured yet.
- */
-function getSupabaseClient() {
-  if (!supabaseClient) {
+function ensureConfigured() {
+  if (!isSupabaseConfigured()) {
     const error = new Error(
       'Database connection is not configured. Set valid SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY values in backend/.env.'
     );
@@ -25,10 +24,28 @@ function getSupabaseClient() {
     error.code = 'SUPABASE_NOT_CONFIGURED';
     throw error;
   }
+}
+
+/**
+ * Returns the singleton server-side Supabase client (for DB & auth.admin operations).
+ */
+function getSupabaseClient() {
+  ensureConfigured();
   return supabaseClient;
+}
+
+/**
+ * Creates an isolated per-request Supabase client for user-session auth actions
+ * (signInWithPassword, refreshSession, resetPasswordForEmail) so the shared
+ * admin client's Authorization header is never overwritten by a user JWT.
+ */
+function createAuthClient() {
+  ensureConfigured();
+  return createClient(config.supabaseUrl, config.supabaseServiceRoleKey, CLIENT_OPTIONS);
 }
 
 module.exports = {
   getSupabaseClient,
+  createAuthClient,
   isSupabaseConfigured,
 };

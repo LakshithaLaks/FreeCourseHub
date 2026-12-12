@@ -24,6 +24,22 @@
     return id;
   }
 
+  function isLoggedIn() {
+    const stored = window.CourseApi?.readStoredSession?.();
+    return Boolean(stored?.session?.access_token);
+  }
+
+  function formatDate(isoString) {
+    if (!isoString) return 'N/A';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return 'N/A';
+    return d.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+
   function buildCourseBannerSvg(courseName, domain) {
     const safeDomain = (domain || 'Course').slice(0, 26);
     const safeName = (courseName || 'FreeCourse Hub').slice(0, 34);
@@ -47,16 +63,14 @@
   function resolveCourseImage(course) {
     const raw = (course?.course_image || '').trim();
     if (raw) {
-      if (raw.startsWith('/')) {
-        return raw;
-      }
+      if (raw.startsWith('/')) return raw;
       try {
         const parsed = new URL(raw);
         if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
           return parsed.href;
         }
       } catch {
-        // Fallback to SVG banner
+        // Fallback below
       }
     }
     return buildCourseBannerSvg(course?.course_name, course?.domain);
@@ -120,34 +134,130 @@
   }
 
   function initThemeToggle() {
-    const btn = document.getElementById('theme-toggle-btn');
+    const buttons = document.querySelectorAll('#theme-toggle-btn, [data-theme-toggle]');
     const htmlEl = document.documentElement;
     const apply = (theme) => {
       htmlEl.setAttribute('data-theme', theme);
-      if (btn) {
+      buttons.forEach((btn) => {
         btn.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
-      }
+      });
       localStorage.setItem('freecourse-theme', theme);
     };
 
     const saved = localStorage.getItem('freecourse-theme');
     apply(saved === 'dark' ? 'dark' : 'light');
 
-    if (btn) {
+    buttons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         apply(next);
       });
+    });
+  }
+
+  /**
+   * Injects or updates auth buttons in `.main-nav` and binds logout handlers.
+   */
+  function syncNavbarAuth() {
+    const loggedIn = isLoggedIn();
+    const nav = document.querySelector('.main-nav');
+    if (nav && !nav.querySelector('[data-auth-controls]')) {
+      const themeBtn = nav.querySelector('#theme-toggle-btn');
+      const authWrap = document.createElement('div');
+      authWrap.className = 'nav-auth-controls';
+      authWrap.setAttribute('data-auth-controls', 'true');
+      authWrap.innerHTML = `
+        <a href="./dashboard.html" class="nav-link auth-only hidden">Dashboard</a>
+        <a href="./profile.html" class="nav-link auth-only hidden">Profile</a>
+        <a href="./login.html" class="btn btn-outline btn-sm guest-only">Login</a>
+        <a href="./signup.html" class="btn btn-primary btn-sm guest-only">Sign Up</a>
+        <button type="button" class="btn btn-outline btn-sm auth-only hidden" data-logout-btn>Logout</button>
+      `;
+      if (themeBtn) {
+        nav.insertBefore(authWrap, themeBtn);
+      } else {
+        nav.appendChild(authWrap);
+      }
+    }
+
+    document.querySelectorAll('.guest-only').forEach((el) => {
+      el.classList.toggle('hidden', loggedIn);
+    });
+    document.querySelectorAll('.auth-only').forEach((el) => {
+      el.classList.toggle('hidden', !loggedIn);
+    });
+
+    document.querySelectorAll('[data-logout-btn]').forEach((btn) => {
+      if (btn.dataset.boundLogout) return;
+      btn.dataset.boundLogout = 'true';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Logging out...';
+        await window.CourseApi.logout();
+        window.location.href = './login.html';
+      });
+    });
+  }
+
+  /**
+   * Verifies active Supabase session on protected pages. Redirects to login.html
+   * if unauthenticated or if the stored session is invalid/expired.
+   */
+  async function requireAuthPage() {
+    const stored = window.CourseApi.readStoredSession();
+    if (!stored?.session?.access_token) {
+      const target = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.replace(`./login.html?redirect=${target}`);
+      return null;
+    }
+
+    try {
+      const meRes = await window.CourseApi.getMe();
+      const updated = {
+        ...window.CourseApi.readStoredSession(),
+        user: meRes.data.user,
+        profile: meRes.data.profile,
+      };
+      window.CourseApi.saveStoredSession(updated);
+      syncNavbarAuth();
+      return meRes.data;
+    } catch {
+      window.CourseApi.clearStoredSession();
+      const target = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.replace(`./login.html?redirect=${target}`);
+      return null;
+    }
+  }
+
+  /**
+   * On login/signup pages, automatically redirects already-authenticated users to dashboard.
+   */
+  async function redirectIfAuthenticated() {
+    const stored = window.CourseApi.readStoredSession();
+    if (!stored?.session?.access_token) return false;
+    try {
+      await window.CourseApi.getMe();
+      window.location.replace('./dashboard.html');
+      return true;
+    } catch {
+      window.CourseApi.clearStoredSession();
+      syncNavbarAuth();
+      return false;
     }
   }
 
   window.AppUI = {
     escapeHtml,
     getVisitorId,
+    isLoggedIn,
+    formatDate,
     buildCourseBannerSvg,
     resolveCourseImage,
     renderCourseCardHtml,
     showToast,
     initThemeToggle,
+    syncNavbarAuth,
+    requireAuthPage,
+    redirectIfAuthenticated,
   };
 })();

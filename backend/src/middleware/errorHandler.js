@@ -58,7 +58,7 @@ function normalizeDatabaseError(err) {
 
   if (err.code === '42P01' || err.code === 'PGRST205') {
     return new AppError(
-      'Required database table was not found. Run backend/sql/migration_owned_courses_and_enrollments.sql in your Supabase SQL Editor.',
+      'Required database table was not found. Run backend/sql/task4_auth_and_progress.sql in your Supabase SQL Editor.',
       500,
       'TABLE_NOT_FOUND'
     );
@@ -66,7 +66,7 @@ function normalizeDatabaseError(err) {
 
   if (err.code === '42703' || err.code === 'PGRST204') {
     return new AppError(
-      'Required database column was not found. Run backend/sql/migration_owned_courses_and_enrollments.sql in your Supabase SQL Editor.',
+      'Required database column was not found. Run backend/sql/task4_auth_and_progress.sql in your Supabase SQL Editor.',
       500,
       'COLUMN_NOT_FOUND'
     );

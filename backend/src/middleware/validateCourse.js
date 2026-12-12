@@ -42,19 +42,26 @@ function validateOptionalUrl(value, field, label, errors) {
 }
 
 /**
+ * Middleware factory: validates any `:param` route parameter as a UUID.
+ */
+function validateUuidParam(paramName = 'id', label = 'Resource') {
+  return (req, _res, next) => {
+    const val = req.params[paramName];
+    if (!val || !UUID_REGEX.test(val)) {
+      return next(
+        new AppError(`Invalid ${label.toLowerCase()} ID format. Expected a valid UUID.`, 400, 'INVALID_ID', [
+          { field: paramName, message: `${label} ID must be a valid UUID.` },
+        ])
+      );
+    }
+    return next();
+  };
+}
+
+/**
  * Middleware: validates `:id` route parameter as a UUID.
  */
-function validateCourseId(req, _res, next) {
-  const { id } = req.params;
-  if (!id || !UUID_REGEX.test(id)) {
-    return next(
-      new AppError('Invalid course ID format. Expected a valid UUID.', 400, 'INVALID_ID', [
-        { field: 'id', message: 'Course ID must be a valid UUID.' },
-      ])
-    );
-  }
-  return next();
-}
+const validateCourseId = validateUuidParam('id', 'Course');
 
 /**
  * Middleware: validates optional pagination query params (`page`, `limit`).
@@ -163,14 +170,17 @@ function validateCoursePayload(req, _res, next) {
 }
 
 /**
- * Middleware: validates query parameter `visitor_id` for GET /api/enrollments.
+ * Middleware: validates query parameter `visitor_id` when unauthenticated.
  */
 function validateEnrollmentQuery(req, _res, next) {
+  if (req.user) {
+    return next();
+  }
   const { visitor_id } = req.query;
   if (typeof visitor_id !== 'string' || visitor_id.trim().length === 0) {
     return next(
-      new AppError('Visitor ID is required to fetch enrollments.', 400, 'VALIDATION_ERROR', [
-        { field: 'visitor_id', message: 'Query parameter visitor_id is required.' },
+      new AppError('Visitor ID or login is required to fetch enrollments.', 400, 'VALIDATION_ERROR', [
+        { field: 'visitor_id', message: 'Query parameter visitor_id is required when logged out.' },
       ])
     );
   }
@@ -188,7 +198,12 @@ function validateEnrollmentPayload(req, _res, next) {
   }
 
   const errors = [];
-  const visitor_id = validateRequiredText(body.visitor_id, 'visitor_id', 'Visitor ID', errors);
+  let visitor_id = null;
+  if (!req.user) {
+    visitor_id = validateRequiredText(body.visitor_id, 'visitor_id', 'Visitor ID', errors);
+  } else if (typeof body.visitor_id === 'string' && body.visitor_id.trim().length > 0) {
+    visitor_id = body.visitor_id.trim();
+  }
 
   if (typeof body.course_id !== 'string' || !UUID_REGEX.test(body.course_id.trim())) {
     errors.push({ field: 'course_id', message: 'Course ID must be a valid UUID.' });
@@ -206,6 +221,7 @@ function validateEnrollmentPayload(req, _res, next) {
 }
 
 module.exports = {
+  validateUuidParam,
   validateCourseId,
   validateCourseQuery,
   validateCoursePayload,

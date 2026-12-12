@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Sign Up</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-section">
+    <div class="auth-card">
+      <span class="pill-badge">Student Registration</span>
+      <h1>Create Your Account</h1>
+      <p class="muted-text">Register for free to track your enrolled courses and learning progress.</p>
+
+      <div id="auth-error" class="error-banner hidden" role="alert" style="margin-top:1rem;">
+        <div id="auth-error-text"></div>
+      </div>
+
+      <form id="signup-form" class="auth-form" novalidate>
+        <div class="form-field">
+          <label for="signup-name">Full Name <span class="required">*</span></label>
+          <input type="text" id="signup-name" placeholder="Your full name" required autocomplete="name" />
+        </div>
+
+        <div class="form-field">
+          <label for="signup-email">Email Address <span class="required">*</span></label>
+          <input type="email" id="signup-email" placeholder="student@example.com" required autocomplete="email" />
+        </div>
+
+        <div class="form-field">
+          <label for="signup-password">Password (min 6 characters) <span class="required">*</span></label>
+          <input type="password" id="signup-password" placeholder="Create a password" required autocomplete="new-password" />
+        </div>
+
+        <div class="form-field">
+          <label for="signup-confirm">Confirm Password <span class="required">*</span></label>
+          <input type="password" id="signup-confirm" placeholder="Repeat your password" required autocomplete="new-password" />
+        </div>
+
+        <button type="submit" id="signup-submit-btn" class="btn btn-primary">
+          Sign Up
+        </button>
+      </form>
+
+      <div class="auth-links">
+        <span class="muted-text">Already registered?</span>
+        <a href="./login.html">Login to your account &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <p>&copy; 2026 FreeCourse Hub. Free Online Course Enrollment Platform.</p>
+      <div class="footer-links">
+        <a href="./index.html" class="footer-link">Home</a>
+        <a href="./courses.html" class="footer-link">Courses</a>
+        <a href="./about.html" class="footer-link">About Us</a>
+        <a href="./contact.html" class="footer-link">Contact Us</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/auth.js"></script>
+</body>
+</html>

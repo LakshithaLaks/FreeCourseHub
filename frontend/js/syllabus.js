@@ -22,6 +22,7 @@
   const ownerEl = document.getElementById('syllabus-owner');
   const descriptionEl = document.getElementById('syllabus-description');
   const enrollBtn = document.getElementById('syllabus-enroll-btn');
+  const dashboardLink = document.getElementById('syllabus-dashboard-link');
 
   const weeksSummary = document.getElementById('syllabus-weeks-summary');
   const weeksEmpty = document.getElementById('syllabus-weeks-empty');
@@ -39,11 +40,16 @@
       enrollBtn.classList.remove('btn-primary');
       enrollBtn.classList.add('btn-secondary');
       enrollBtn.disabled = true;
+      if (dashboardLink && window.AppUI.isLoggedIn()) {
+        dashboardLink.href = `./course-dashboard.html?courseId=${encodeURIComponent(currentCourse.id)}`;
+        dashboardLink.classList.remove('hidden');
+      }
     } else {
       enrollBtn.textContent = 'Enroll Course';
       enrollBtn.classList.add('btn-primary');
       enrollBtn.classList.remove('btn-secondary');
       enrollBtn.disabled = false;
+      dashboardLink?.classList.add('hidden');
     }
   }
 
@@ -212,5 +218,6 @@
   collapseAllBtn.addEventListener('click', () => setAllWeeks(false));
 
   initThemeToggle();
+  window.AppUI.syncNavbarAuth();
   loadSyllabus();
 })();

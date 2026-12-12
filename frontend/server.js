@@ -24,6 +24,12 @@ const ROUTE_ALIASES = {
   '/syllabus': '/syllabus.html',
   '/about': '/about.html',
   '/contact': '/contact.html',
+  '/login': '/login.html',
+  '/signup': '/signup.html',
+  '/forgot-password': '/forgot-password.html',
+  '/dashboard': '/dashboard.html',
+  '/course-dashboard': '/course-dashboard.html',
+  '/profile': '/profile.html',
 };
 
 const server = http.createServer((req, res) => {

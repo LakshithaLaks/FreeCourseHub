@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeCourse Hub — Student Dashboard</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="./index.html" class="brand">
+        <span class="brand-badge">FC</span>
+        <span class="brand-text">FreeCourse <strong>Hub</strong></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./courses.html" class="nav-link">Courses</a>
+        <a href="./about.html" class="nav-link">About Us</a>
+        <a href="./contact.html" class="nav-link">Contact Us</a>
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm">
+          Dark Mode
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="dashboard-shell">
+    <!-- Responsive Sidebar -->
+    <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Student sidebar">
+      <div class="sidebar-student-card">
+        <p id="sidebar-name" class="sidebar-student-name">Student</p>
+        <p id="sidebar-email" class="sidebar-student-email"></p>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="./dashboard.html" class="sidebar-link active">Dashboard Overview</a>
+        <a href="#my-courses" class="sidebar-link">My Courses</a>
+        <a href="./profile.html" class="sidebar-link">Student Profile</a>
+        <a href="./courses.html" class="sidebar-link">Browse Catalog</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" data-theme-toggle class="btn btn-outline btn-sm">Dark Mode</button>
+        <button type="button" data-logout-btn class="btn btn-danger btn-sm">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard Content -->
+    <main class="dashboard-main">
+      <button type="button" id="mobile-sidebar-btn" class="btn btn-outline btn-sm mobile-sidebar-toggle">
+        &#9776; Menu
+      </button>
+
+      <div class="section-header-row">
+        <div>
+          <h1>Student Dashboard</h1>
+          <p class="muted-text">Track your enrolled courses, assessments, and overall learning progress.</p>
+        </div>
+        <a href="./courses.html" class="btn btn-primary btn-sm">+ Explore More Courses</a>
+      </div>
+
+      <div id="dashboard-loading" class="state-box" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading your dashboard from Supabase...</p>
+      </div>
+
+      <div id="dashboard-error" class="error-banner hidden" role="alert">
+        <div>
+          <strong>Unable to load dashboard</strong>
+          <p id="dashboard-error-text"></p>
+        </div>
+        <button type="button" id="dashboard-retry-btn" class="btn btn-outline btn-sm">Retry</button>
+      </div>
+
+      <div id="dashboard-content" class="hidden">
+        <!-- Overview Section -->
+        <section aria-labelledby="overview-heading">
+          <h2 id="overview-heading" style="margin:0 0 1rem;">Overview</h2>
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <span class="metric-label">Total Enrolled Courses</span>
+              <span id="stat-total-enrolled" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Completed Courses</span>
+              <span id="stat-completed-courses" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Currently Learning</span>
+              <span id="stat-currently-learning" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Overall Learning Progress</span>
+              <span id="stat-overall-progress" class="metric-value">0%</span>
+              <div class="progress-wrap">
+                <div class="progress-track">
+                  <div id="stat-overall-bar" class="progress-fill" style="width:0%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Completed Assessments</span>
+              <span id="stat-completed-assessments" class="metric-value">0</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Pending Assessments</span>
+              <span id="stat-pending-assessments" class="metric-value">0</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- My Courses Section -->
+        <section id="my-courses" aria-labelledby="my-courses-heading">
+          <h2 id="my-courses-heading" style="margin:0 0 1.25rem;">My Courses</h2>
+
+          <!-- Currently Learning -->
+          <div style="margin-bottom: 2.25rem;">
+            <h3 style="margin:0 0 0.9rem;">Currently Learning</h3>
+            <div id="currently-learning-empty" class="state-box hidden">
+              <p class="muted-text" style="margin:0;">
+                You have no ongoing courses right now. Browse the catalog to enroll in a free course!
+              </p>
+              <a href="./courses.html" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">Browse Courses</a>
+            </div>
+            <div id="currently-learning-grid" class="courses-grid"></div>
+          </div>
+
+          <!-- Completed Courses -->
+          <div>
+            <h3 style="margin:0 0 0.9rem;">Completed Courses</h3>
+            <div id="completed-courses-empty" class="state-box hidden">
+              <p class="muted-text" style="margin:0;">
+                No completed courses yet. Reach 100% completion in any course to see it here.
+              </p>
+            </div>
+            <div id="completed-courses-grid" class="courses-grid"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/common.js"></script>
+  <script src="./js/dashboard.js"></script>
+</body>
+</html>

@@ -1,159 +1,60 @@
-# 🎓 FreeCourseHub
+# FreeCourse Hub — Tasks 3 & 4: REST API, Authentication & Student Dashboard
 
-### Learn New Skills. Explore Free Courses. Build Your Future.
+FreeCourse Hub is an independent free online course enrollment and learning platform built with **HTML5, CSS3, Vanilla JavaScript**, **Node.js + Express.js**, and **Supabase (Auth + PostgreSQL + Row Level Security)**.
 
-FreeCourseHub is a web-based learning platform that helps learners discover free courses, enroll in their preferred courses, and explore structured weekly syllabuses.
+---
 
-The platform provides a simple and user-friendly learning experience with course search, domain filtering, course details, and enrollment management.
+## Features
 
-## ✨ Features
+### Task 3 (Preserved)
+- Platform-owned free course catalog stored in Supabase PostgreSQL (`courses`, `course_weeks`, `course_topics`).
+- Course search by name, domain filtering, and expandable week-by-week course syllabus view.
+- Full `/api/courses` CRUD REST API for testing (`GET`, `POST`, `PUT`, `DELETE`).
 
-- **Course Catalog** – Browse available free courses.
-- **Course Search** – Find courses using keywords.
-- **Domain Filtering** – Explore courses by learning domain.
-- **Course Details** – View course descriptions, providers, and duration.
-- **Course Enrollment** – Enroll in preferred courses.
-- **Enrolled Courses** – View enrolled courses.
-- **Weekly Syllabus** – Explore weekly course topics.
-- **RESTful API** – Backend APIs for course operations.
-- **Database Integration** – Store course and syllabus information using Supabase PostgreSQL.
-- **Responsive Design** – User-friendly interface for different screen sizes.
+### Task 4 (New)
+- **Supabase Authentication:** Sign Up, Login, Logout, Forgot Password / Recovery Reset, and session persistence across page refreshes.
+- **Protected Student Pages & APIs:** `dashboard.html`, `course-dashboard.html`, `profile.html`, `/api/profile`, and `/api/progress/*` require verified Supabase JWT tokens and enforce user ownership.
+- **Student Dashboard (`dashboard.html`):** Responsive sidebar navigation, Overview stats (total enrolled, completed, currently learning, overall progress %, completed/pending assessments), and My Courses split into **Currently Learning** and **Completed Courses**.
+- **Course Progress Tracking (`course-dashboard.html`):** Tracks total/completed/pending modules, completed/remaining weeks, submitted/pending assignments, assessment scores, and overall completion percentage with automatic Supabase updates.
+- **Student Profile (`profile.html`):** View full name, email, registration date, enrolled courses, and learning status; update permitted profile details.
+- **Persistent Light/Dark Theme:** Stored in `localStorage` across all pages.
 
-## 🛠️ Technologies Used
+---
 
-| Category | Technologies |
-|---|---|
-| Frontend | HTML5, CSS3, JavaScript |
-| Backend | Node.js, Express.js |
-| Database | Supabase, PostgreSQL |
-| API Testing | Postman |
-| Version Control | Git, GitHub |
-| Code Editor | Visual Studio Code |
+## Database Setup (Supabase SQL Editor)
 
-## 📁 Project Structure
+1. Ensure Task 3 tables exist ([`backend/sql/migration_owned_courses_and_enrollments.sql`](./backend/sql/migration_owned_courses_and_enrollments.sql)).
+2. Review and execute [`backend/sql/task4_auth_and_progress.sql`](./backend/sql/task4_auth_and_progress.sql) in your Supabase **SQL Editor**:
+   - Creates `public.profiles` + auto-create trigger on `auth.users`.
+   - Updates `public.enrollments` with `user_id` and unique `(user_id, course_id)` index.
+   - Creates `public.student_course_progress` with foreign keys, constraints, and indexes.
+   - Enables Row Level Security (RLS) so students access only their own personal records.
 
-```text
-FreeCourseHub/
-│
-├── backend/
-│   ├── sql/
-│   │   ├── migration_owned_courses_and_enrollments.sql
-│   │   ├── supabase_setup.sql
-│   │   └── syllabus_schema_and_seed.sql
-│   │
-│   ├── src/
-│   ├── tests/
-│   ├── .env.example
-│   ├── package.json
-│   └── package-lock.json
-│
-├── docs/
-│   └── FreeCourse_Hub.postman_collection.json
-│
-├── frontend/
-│   ├── css/
-│   ├── js/
-│   ├── about.html
-│   ├── contact.html
-│   ├── courses.html
-│   ├── index.html
-│   ├── syllabus.html
-│   ├── package.json
-│   └── server.js
-│
-├── API_DOCUMENTATION.md
-├── README.md
-└── .gitignore
-```
+---
 
-## ⚙️ Installation and Setup
+## Running Locally
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/LakshithaLaks/FreeCourseHub.git
-cd FreeCourseHub
-```
-
-### 2. Backend Setup
+### 1. Backend (`http://localhost:5000`)
 
 ```bash
 cd backend
 npm install
-```
-
-Create a `.env` file inside the backend folder using `.env.example` as a reference.
-
-Configure your Supabase credentials:
-
-```env
-PORT=5000
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_SERVICE_ROLE_KEY=your_secret_key
-```
-
-Start the backend:
-
-```bash
+# Configure backend/.env from backend/.env.example
 npm start
 ```
 
-### 3. Frontend Setup
-
-Open a new terminal:
+### 2. Frontend (`http://localhost:5173`)
 
 ```bash
 cd frontend
-npm install
+npm start
 ```
 
-Run the frontend using the development command configured in `frontend/package.json`.
+Open `http://localhost:5173` in your browser.
 
-## 🗄️ Database
+### 3. Run Automated Tests
 
-FreeCourseHub uses Supabase PostgreSQL.
-
-Main database tables:
-
-- `courses` – Stores course information.
-- `course_weeks` – Stores weekly syllabus headings.
-- `course_topics` – Stores weekly learning topics.
-- `enrollments` – Stores enrollment records when database-backed enrollment is enabled.
-
-Database SQL scripts are available in `backend/sql/`.
-
-## 📡 API Documentation
-
-API documentation is available in:
-
-`API_DOCUMENTATION.md`
-
-A Postman collection is available in:
-
-`docs/FreeCourse_Hub.postman_collection.json`
-
-## 🚀 Deployment
-
-The project deployment architecture:
-
-- **Frontend:** Vercel
-- **Backend:** Render
-- **Database:** Supabase
-
-## 🎯 Project Objective
-
-The objective of FreeCourseHub is to make free learning opportunities easier to discover and access through a simple and organized online learning platform.
-
-## 👩‍💻 Developer
-
-**Lakshitha S**
-
-Computer Science and Engineering Student
-
-## 📄 License
-
-This project is developed for educational and learning purposes.
-
----
-
-**FreeCourseHub – Learn Today, Grow Tomorrow.**
+```bash
+cd backend
+npm test
+```
