@@ -124,14 +124,17 @@ async function request(url, options = {}, { retryOn401 = true, isFormData = fals
   return payload;
 }
 
-async function downloadProtectedBlob(url, filenameFallback) {
+async function fetchProtectedResponse(url, options = {}) {
   const stored = readStoredSession();
   const accessToken = stored?.session?.access_token;
 
   const doFetch = (token) =>
     fetch(url, {
-      method: 'GET',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      method: options.method || 'GET',
+      headers: {
+        ...(options.headers || {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
 
   let response = await doFetch(accessToken);
@@ -143,16 +146,23 @@ async function downloadProtectedBlob(url, filenameFallback) {
   }
 
   if (!response.ok) {
-    let errMsg = `Download failed (HTTP ${response.status}).`;
+    let errMsg = `Request failed (HTTP ${response.status}).`;
+    let errCode = 'HTTP_ERROR';
     try {
       const json = await response.json();
       if (json?.error?.message) errMsg = json.error.message;
+      if (json?.error?.code) errCode = json.error.code;
     } catch {
       // Ignore non-JSON error
     }
-    throw new ApiError(errMsg, response.status, 'DOWNLOAD_ERROR');
+    throw new ApiError(errMsg, response.status, errCode);
   }
 
+  return response;
+}
+
+async function downloadProtectedBlob(url, filenameFallback) {
+  const response = await fetchProtectedResponse(url);
   const blob = await response.blob();
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -281,6 +291,20 @@ window.CourseApi = {
       `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}`,
       { method: 'GET' }
     );
+  },
+
+  async getModulePdfSignedUrl(courseId, moduleId) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/pdf-url`,
+      { method: 'GET' }
+    );
+  },
+
+  async fetchModulePdfBuffer(courseId, moduleId) {
+    const response = await fetchProtectedResponse(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/modules/${encodeURIComponent(moduleId)}/pdf?inline=1`
+    );
+    return response.arrayBuffer();
   },
 
   async downloadModulePdf(courseId, moduleId, moduleNumber) {

@@ -163,13 +163,6 @@ async function syncStudentLmsState(supabase, userId, courseId) {
     prevModulePassed = assessmentPassed;
   }
 
-  if (modUpserts.length > 0) {
-    const { error: mpUpsertErr } = await supabase
-      .from('module_progress')
-      .upsert(modUpserts, { onConflict: 'user_id,module_id' });
-    if (mpUpsertErr) throw mpUpsertErr;
-  }
-
   // Compute weekly_progress per week
   const weekUpserts = [];
   const computedWeeks = [];
@@ -216,11 +209,26 @@ async function syncStudentLmsState(supabase, userId, courseId) {
     });
   }
 
+  const writeOps = [];
+  if (modUpserts.length > 0) {
+    writeOps.push(
+      supabase
+        .from('module_progress')
+        .upsert(modUpserts, { onConflict: 'user_id,module_id' })
+        .then(({ error }) => {
+          if (error) throw error;
+        })
+    );
+  }
   if (weekUpserts.length > 0) {
-    const { error: wpUpsertErr } = await supabase
-      .from('weekly_progress')
-      .upsert(weekUpserts, { onConflict: 'user_id,week_id' });
-    if (wpUpsertErr) throw wpUpsertErr;
+    writeOps.push(
+      supabase
+        .from('weekly_progress')
+        .upsert(weekUpserts, { onConflict: 'user_id,week_id' })
+        .then(({ error }) => {
+          if (error) throw error;
+        })
+    );
   }
 
   // Overall metrics & final assessment unlock check
@@ -269,24 +277,31 @@ async function syncStudentLmsState(supabase, userId, courseId) {
     }
   }
 
-  await supabase.from('student_course_progress').upsert(
-    {
-      user_id: userId,
-      course_id: courseId,
-      submitted_week_numbers: assignments
-        .filter((a) => submissionsMap.has(a.id))
-        .map((a) => a.week_number),
-      assessment_scores: assessmentScoresSummary,
-      total_modules: totalModules,
-      completed_modules: completedModules,
-      total_weeks: totalWeeks,
-      completed_weeks: completedWeeks,
-      total_assignments: totalAssignments,
-      assignments_submitted: assignmentsSubmitted,
-      completion_percentage: completionPercentage,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,course_id' }
+  writeOps.push(
+    supabase
+      .from('student_course_progress')
+      .upsert(
+        {
+          user_id: userId,
+          course_id: courseId,
+          submitted_week_numbers: assignments
+            .filter((a) => submissionsMap.has(a.id))
+            .map((a) => a.week_number),
+          assessment_scores: assessmentScoresSummary,
+          total_modules: totalModules,
+          completed_modules: completedModules,
+          total_weeks: totalWeeks,
+          completed_weeks: completedWeeks,
+          total_assignments: totalAssignments,
+          assignments_submitted: assignmentsSubmitted,
+          completion_percentage: completionPercentage,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,course_id' }
+      )
+      .then(({ error }) => {
+        if (error) throw error;
+      })
   );
 
   const enrollmentStatus =
@@ -296,11 +311,18 @@ async function syncStudentLmsState(supabase, userId, courseId) {
       ? 'in_progress'
       : 'enrolled';
 
-  await supabase
-    .from('enrollments')
-    .update({ status: enrollmentStatus })
-    .eq('user_id', userId)
-    .eq('course_id', courseId);
+  writeOps.push(
+    supabase
+      .from('enrollments')
+      .update({ status: enrollmentStatus })
+      .eq('user_id', userId)
+      .eq('course_id', courseId)
+      .then(({ error }) => {
+        if (error) throw error;
+      })
+  );
+
+  await Promise.all(writeOps);
 
   return {
     modules: computedModules,

@@ -131,8 +131,17 @@
               <div id="material-placeholder" class="state-box">
                 <h3>Select an unlocked module</h3>
                 <p class="muted-text">
-                  Modules unlock sequentially. Review the theory, code syntax, examples, and download the PDF study guide before taking the module assessment.
+                  Modules unlock sequentially. Review the theory, code syntax, examples, and study guide PDF before taking the module assessment.
                 </p>
+              </div>
+
+              <div id="material-locked-notice" class="state-box hidden" role="status">
+                <span class="cert-pill cert-no" style="margin-bottom:0.5rem;">Module Locked</span>
+                <h3 id="locked-notice-title" style="margin:0 0 0.4rem;">This module is currently locked</h3>
+                <p id="locked-notice-text" class="muted-text" style="max-width:520px;margin:0 auto 1rem;"></p>
+                <button type="button" id="jump-unlocked-module-btn" class="btn btn-primary btn-sm">
+                  Go to Current Unlocked Module
+                </button>
               </div>
 
               <div id="material-loading" class="state-box hidden" role="status">
@@ -156,6 +165,56 @@
                     </button>
                   </div>
                 </div>
+
+                <!-- Built-in Protected PDF Viewer (PDF.js + Signed Storage URL) -->
+                <section id="pdf-viewer-panel" class="pdf-viewer-panel" aria-label="Module PDF Viewer">
+                  <div class="pdf-toolbar">
+                    <div class="pdf-toolbar-info">
+                      <span class="domain-badge">Study Guide PDF</span>
+                      <span id="pdf-filename" class="pdf-filename">Loading...</span>
+                    </div>
+
+                    <div class="pdf-toolbar-controls">
+                      <div class="pdf-control-group" role="group" aria-label="Page navigation">
+                        <button type="button" id="pdf-prev-btn" class="btn btn-outline btn-sm" disabled>&larr; Prev</button>
+                        <span id="pdf-page-indicator" class="pdf-page-indicator">
+                          Page <strong id="pdf-page-num">1</strong> of <strong id="pdf-page-count">1</strong>
+                        </span>
+                        <button type="button" id="pdf-next-btn" class="btn btn-outline btn-sm" disabled>Next &rarr;</button>
+                      </div>
+
+                      <div class="pdf-control-group" role="group" aria-label="Zoom controls">
+                        <button type="button" id="pdf-zoom-out-btn" class="btn btn-outline btn-sm" title="Zoom out" disabled>&minus;</button>
+                        <span id="pdf-zoom-label" class="pdf-zoom-label">115%</span>
+                        <button type="button" id="pdf-zoom-in-btn" class="btn btn-outline btn-sm" title="Zoom in" disabled>+</button>
+                      </div>
+
+                      <div class="pdf-control-group">
+                        <button type="button" id="pdf-fullscreen-btn" class="btn btn-outline btn-sm" disabled>Fullscreen</button>
+                        <button type="button" id="pdf-download-btn" class="btn btn-primary btn-sm" disabled>Download PDF</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div id="pdf-viewport" class="pdf-viewport">
+                    <div id="pdf-loading" class="state-box" role="status">
+                      <div class="spinner" aria-hidden="true"></div>
+                      <p>Loading module study guide PDF...</p>
+                    </div>
+
+                    <div id="pdf-error" class="error-banner hidden" role="alert">
+                      <div>
+                        <strong>Unable to load module PDF</strong>
+                        <p id="pdf-error-text"></p>
+                      </div>
+                      <button type="button" id="pdf-retry-btn" class="btn btn-outline btn-sm">Retry</button>
+                    </div>
+
+                    <div id="pdf-canvas-wrap" class="pdf-canvas-wrap hidden">
+                      <canvas id="pdf-render-canvas"></canvas>
+                    </div>
+                  </div>
+                </section>
 
                 <div id="mat-body" class="lms-material-sections"></div>
               </div>
@@ -214,6 +273,7 @@
 
   <script src="./js/api.js"></script>
   <script src="./js/common.js"></script>
+  <script src="./js/vendor/pdf.min.js"></script>
   <script src="./js/course-dashboard.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ const multer = require('multer');
 const {
   getEnrolledCourseWorkspace,
   getModuleContent,
+  getModulePdfSignedUrl,
   downloadModulePdf,
   getModuleAssessment,
   submitModuleAssessment,
@@ -56,6 +57,7 @@ router.get('/courses/:courseId', requireAuth, validateCourseId, getEnrolledCours
 
 // Protected modules, PDFs & module assessments
 router.get('/courses/:courseId/modules/:moduleId', requireAuth, validateCourseId, validateModuleId, getModuleContent);
+router.get('/courses/:courseId/modules/:moduleId/pdf-url', requireAuth, validateCourseId, validateModuleId, getModulePdfSignedUrl);
 router.get('/courses/:courseId/modules/:moduleId/pdf', requireAuth, validateCourseId, validateModuleId, downloadModulePdf);
 router.get('/courses/:courseId/modules/:moduleId/assessment', requireAuth, validateCourseId, validateModuleId, getModuleAssessment);
 router.post('/courses/:courseId/modules/:moduleId/assessment', requireAuth, validateCourseId, validateModuleId, submitModuleAssessment);

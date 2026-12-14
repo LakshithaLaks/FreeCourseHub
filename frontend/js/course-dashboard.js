@@ -28,6 +28,10 @@
 
   const modulesTreeList = document.getElementById('modules-tree-list');
   const materialPlaceholder = document.getElementById('material-placeholder');
+  const materialLockedNotice = document.getElementById('material-locked-notice');
+  const lockedNoticeTitle = document.getElementById('locked-notice-title');
+  const lockedNoticeText = document.getElementById('locked-notice-text');
+  const jumpUnlockedModuleBtn = document.getElementById('jump-unlocked-module-btn');
   const materialLoading = document.getElementById('material-loading');
   const materialView = document.getElementById('material-view');
   const matBadge = document.getElementById('mat-badge');
@@ -36,6 +40,25 @@
   const matBody = document.getElementById('mat-body');
   const downloadModulePdfBtn = document.getElementById('download-module-pdf-btn');
   const takeModuleQuizBtn = document.getElementById('take-module-quiz-btn');
+
+  // Interactive PDF.js viewer controls
+  const pdfViewerPanel = document.getElementById('pdf-viewer-panel');
+  const pdfFilenameEl = document.getElementById('pdf-filename');
+  const pdfPrevBtn = document.getElementById('pdf-prev-btn');
+  const pdfNextBtn = document.getElementById('pdf-next-btn');
+  const pdfPageNumEl = document.getElementById('pdf-page-num');
+  const pdfPageCountEl = document.getElementById('pdf-page-count');
+  const pdfZoomOutBtn = document.getElementById('pdf-zoom-out-btn');
+  const pdfZoomInBtn = document.getElementById('pdf-zoom-in-btn');
+  const pdfZoomLabel = document.getElementById('pdf-zoom-label');
+  const pdfFullscreenBtn = document.getElementById('pdf-fullscreen-btn');
+  const pdfDownloadBtn = document.getElementById('pdf-download-btn');
+  const pdfLoading = document.getElementById('pdf-loading');
+  const pdfError = document.getElementById('pdf-error');
+  const pdfErrorText = document.getElementById('pdf-error-text');
+  const pdfRetryBtn = document.getElementById('pdf-retry-btn');
+  const pdfCanvasWrap = document.getElementById('pdf-canvas-wrap');
+  const pdfCanvas = document.getElementById('pdf-render-canvas');
 
   const finalAssessmentBox = document.getElementById('final-assessment-box');
   const weeklyAssessmentsList = document.getElementById('weekly-assessments-list');
@@ -52,10 +75,22 @@
   const quizForm = document.getElementById('quiz-form');
   const quizResult = document.getElementById('quiz-result');
 
+  if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js';
+  }
+
   let activeCourseId = null;
   let workspaceData = null;
   let activeModule = null;
   let activeQuizContext = null; // { type: 'module'|'weekly'|'final', moduleId?, weekNumber? }
+
+  // PDF viewer state (scoped strictly per moduleLoadSeq to guarantee module->PDF accuracy)
+  let moduleLoadSeq = 0;
+  let pdfDoc = null;
+  let pdfPageNum = 1;
+  let pdfScale = 1.15;
+  let pdfRenderTask = null;
+  let pdfOwnerModuleId = null;
 
   function switchTab(tabName) {
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
@@ -149,13 +184,176 @@
     `;
   }
 
+  function updatePdfToolbarState() {
+    const ready = Boolean(pdfDoc);
+    pdfPageNumEl.textContent = ready ? String(pdfPageNum) : '0';
+    pdfPageCountEl.textContent = ready ? String(pdfDoc.numPages) : '0';
+    pdfZoomLabel.textContent = `${Math.round(pdfScale * 100)}%`;
+
+    pdfPrevBtn.disabled = !ready || pdfPageNum <= 1;
+    pdfNextBtn.disabled = !ready || pdfPageNum >= pdfDoc.numPages;
+    pdfZoomOutBtn.disabled = !ready || pdfScale <= 0.65;
+    pdfZoomInBtn.disabled = !ready || pdfScale >= 2.4;
+    pdfFullscreenBtn.disabled = !ready;
+    pdfDownloadBtn.disabled = !activeModule;
+  }
+
+  function resetPdfViewer(filenameText = 'Loading...') {
+    if (pdfRenderTask) {
+      try {
+        pdfRenderTask.cancel();
+      } catch {
+        // Ignore cancelled task
+      }
+      pdfRenderTask = null;
+    }
+    if (pdfDoc && typeof pdfDoc.destroy === 'function') {
+      pdfDoc.destroy().catch(() => {});
+    }
+    pdfDoc = null;
+    pdfPageNum = 1;
+    pdfOwnerModuleId = null;
+    pdfFilenameEl.textContent = filenameText;
+    pdfCanvasWrap.classList.add('hidden');
+    pdfError.classList.add('hidden');
+    pdfLoading.classList.remove('hidden');
+    updatePdfToolbarState();
+  }
+
+  async function renderPdfPage(pageNumber, expectedSeq) {
+    if (!pdfDoc || expectedSeq !== moduleLoadSeq) return;
+
+    if (pdfRenderTask) {
+      try {
+        pdfRenderTask.cancel();
+      } catch {
+        // Ignore cancelled render task
+      }
+      pdfRenderTask = null;
+    }
+
+    const page = await pdfDoc.getPage(pageNumber);
+    if (expectedSeq !== moduleLoadSeq) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const viewport = page.getViewport({ scale: pdfScale });
+    const renderViewport = page.getViewport({ scale: pdfScale * dpr });
+
+    const ctx = pdfCanvas.getContext('2d');
+    pdfCanvas.width = Math.floor(renderViewport.width);
+    pdfCanvas.height = Math.floor(renderViewport.height);
+    pdfCanvas.style.width = `${Math.floor(viewport.width)}px`;
+    pdfCanvas.style.height = `${Math.floor(viewport.height)}px`;
+
+    pdfRenderTask = page.render({
+      canvasContext: ctx,
+      viewport: renderViewport,
+    });
+
+    try {
+      await pdfRenderTask.promise;
+    } catch (err) {
+      if (err && err.name === 'RenderingCancelledException') return;
+      throw err;
+    } finally {
+      pdfRenderTask = null;
+    }
+
+    if (expectedSeq !== moduleLoadSeq) return;
+    pdfPageNum = pageNumber;
+    pdfLoading.classList.add('hidden');
+    pdfError.classList.add('hidden');
+    pdfCanvasWrap.classList.remove('hidden');
+    updatePdfToolbarState();
+  }
+
+  async function loadModulePdf(courseId, moduleObj, expectedSeq) {
+    const fallbackName = `FreeCourseHub-Module-${moduleObj.module_number}.pdf`;
+    resetPdfViewer(fallbackName);
+    pdfViewerPanel.dataset.courseId = courseId;
+    pdfViewerPanel.dataset.moduleId = moduleObj.id;
+
+    try {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF.js library failed to initialize.');
+      }
+
+      const signedRes = await window.CourseApi.getModulePdfSignedUrl(courseId, moduleObj.id);
+      if (expectedSeq !== moduleLoadSeq) return;
+
+      const meta = signedRes?.data || {};
+      if (meta.module_id !== moduleObj.id || meta.course_id !== courseId) {
+        throw new Error('PDF metadata mismatch detected for selected module.');
+      }
+
+      pdfFilenameEl.textContent = meta.filename || fallbackName;
+
+      let loadedDoc;
+      try {
+        loadedDoc = await window.pdfjsLib.getDocument({
+          url: meta.signed_url,
+          withCredentials: false,
+        }).promise;
+      } catch {
+        // Fallback to authenticated Express stream if signed URL fetch is blocked by strict browser policies
+        const pdfBuffer = await window.CourseApi.fetchModulePdfBuffer(courseId, moduleObj.id);
+        if (expectedSeq !== moduleLoadSeq) return;
+        loadedDoc = await window.pdfjsLib.getDocument({ data: pdfBuffer }).promise;
+      }
+
+      if (expectedSeq !== moduleLoadSeq || !activeModule || activeModule.id !== moduleObj.id) {
+        if (loadedDoc && typeof loadedDoc.destroy === 'function') {
+          loadedDoc.destroy().catch(() => {});
+        }
+        return;
+      }
+
+      pdfDoc = loadedDoc;
+      pdfOwnerModuleId = moduleObj.id;
+      pdfPageNum = 1;
+      await renderPdfPage(1, expectedSeq);
+    } catch (err) {
+      if (expectedSeq !== moduleLoadSeq) return;
+      pdfLoading.classList.add('hidden');
+      pdfCanvasWrap.classList.add('hidden');
+      pdfErrorText.textContent = err.message || 'Unable to display module PDF.';
+      pdfError.classList.remove('hidden');
+      updatePdfToolbarState();
+    }
+  }
+
   async function openModule(moduleId) {
+    moduleLoadSeq += 1;
+    const currentSeq = moduleLoadSeq;
+
+    const allMods = workspaceData ? workspaceData.weeks.flatMap((w) => w.modules || []) : [];
+    const clickedMod = allMods.find((m) => m.id === moduleId);
+
     materialPlaceholder.classList.add('hidden');
+    materialLockedNotice.classList.add('hidden');
+
+    if (clickedMod && clickedMod.status === 'locked') {
+      activeModule = null;
+      resetPdfViewer('Locked');
+      materialView.classList.add('hidden');
+      materialLoading.classList.add('hidden');
+      lockedNoticeTitle.textContent = `Module ${clickedMod.module_number}: ${clickedMod.title}`;
+      lockedNoticeText.textContent =
+        clickedMod.module_number > 1
+          ? `This module is locked. Complete and pass Module ${clickedMod.module_number - 1}'s assessment to unlock its notes and PDF study guide.`
+          : 'This module is currently locked.';
+      materialLockedNotice.classList.remove('hidden');
+      renderModulesTree(workspaceData.weeks);
+      return;
+    }
+
     materialView.classList.add('hidden');
     materialLoading.classList.remove('hidden');
 
     try {
       const res = await window.CourseApi.getLmsModuleContent(activeCourseId, moduleId);
+      if (currentSeq !== moduleLoadSeq) return;
+
       const { module, topics, material, attempts } = res.data;
       activeModule = module;
 
@@ -208,9 +406,13 @@
       materialLoading.classList.add('hidden');
       materialView.classList.remove('hidden');
 
-      // Refresh tree status silently so "assessment_unlocked" stays current
+      // Refresh tree status silently so active selection & assessment unlock status stay current
       renderModulesTree(workspaceData.weeks);
+
+      // Load this exact module's protected PDF into the interactive viewer
+      loadModulePdf(activeCourseId, module, currentSeq);
     } catch (err) {
+      if (currentSeq !== moduleLoadSeq) return;
       materialLoading.classList.add('hidden');
       materialPlaceholder.classList.remove('hidden');
       showToast(err.message, 'error');
@@ -651,10 +853,19 @@
     openModule(btn.dataset.selectModule);
   });
 
-  downloadModulePdfBtn.addEventListener('click', async () => {
+  jumpUnlockedModuleBtn.addEventListener('click', () => {
+    if (!workspaceData) return;
+    const allMods = workspaceData.weeks.flatMap((w) => w.modules || []);
+    const target = allMods.find((m) => m.status === 'unlocked') || allMods.find((m) => m.status === 'completed');
+    if (target) {
+      openModule(target.id);
+    }
+  });
+
+  async function handlePdfDownload(triggerBtn, idleLabel) {
     if (!activeModule) return;
-    downloadModulePdfBtn.disabled = true;
-    downloadModulePdfBtn.textContent = 'Preparing PDF...';
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = 'Preparing PDF...';
     try {
       await window.CourseApi.downloadModulePdf(
         activeCourseId,
@@ -666,8 +877,86 @@
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
-      downloadModulePdfBtn.disabled = false;
-      downloadModulePdfBtn.textContent = 'Download Module PDF';
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = idleLabel;
+    }
+  }
+
+  downloadModulePdfBtn.addEventListener('click', () =>
+    handlePdfDownload(downloadModulePdfBtn, 'Download Module PDF')
+  );
+
+  pdfDownloadBtn.addEventListener('click', () =>
+    handlePdfDownload(pdfDownloadBtn, 'Download PDF')
+  );
+
+  pdfPrevBtn.addEventListener('click', () => {
+    if (!pdfDoc || pdfPageNum <= 1) return;
+    renderPdfPage(pdfPageNum - 1, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+  });
+
+  pdfNextBtn.addEventListener('click', () => {
+    if (!pdfDoc || pdfPageNum >= pdfDoc.numPages) return;
+    renderPdfPage(pdfPageNum + 1, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+  });
+
+  pdfZoomInBtn.addEventListener('click', () => {
+    if (!pdfDoc || pdfScale >= 2.4) return;
+    pdfScale = Math.min(2.4, +(pdfScale + 0.2).toFixed(2));
+    renderPdfPage(pdfPageNum, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+  });
+
+  pdfZoomOutBtn.addEventListener('click', () => {
+    if (!pdfDoc || pdfScale <= 0.65) return;
+    pdfScale = Math.max(0.6, +(pdfScale - 0.2).toFixed(2));
+    renderPdfPage(pdfPageNum, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+  });
+
+  pdfRetryBtn.addEventListener('click', () => {
+    if (!activeModule || !activeCourseId) return;
+    loadModulePdf(activeCourseId, activeModule, moduleLoadSeq);
+  });
+
+  function syncFullscreenButtonLabel() {
+    const isFs =
+      document.fullscreenElement === pdfViewerPanel ||
+      pdfViewerPanel.classList.contains('pdf-pseudo-fullscreen');
+    pdfFullscreenBtn.textContent = isFs ? 'Exit Fullscreen' : 'Fullscreen';
+  }
+
+  pdfFullscreenBtn.addEventListener('click', async () => {
+    const isNativeFs = document.fullscreenElement === pdfViewerPanel;
+    const isPseudoFs = pdfViewerPanel.classList.contains('pdf-pseudo-fullscreen');
+
+    if (isNativeFs) {
+      await document.exitFullscreen().catch(() => {});
+      syncFullscreenButtonLabel();
+      return;
+    }
+    if (isPseudoFs) {
+      pdfViewerPanel.classList.remove('pdf-pseudo-fullscreen');
+      syncFullscreenButtonLabel();
+      return;
+    }
+
+    if (typeof pdfViewerPanel.requestFullscreen === 'function') {
+      try {
+        await pdfViewerPanel.requestFullscreen();
+        syncFullscreenButtonLabel();
+        return;
+      } catch {
+        // Fall through to pseudo-fullscreen if browser blocks native fullscreen
+      }
+    }
+    pdfViewerPanel.classList.add('pdf-pseudo-fullscreen');
+    syncFullscreenButtonLabel();
+  });
+
+  document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && pdfViewerPanel.classList.contains('pdf-pseudo-fullscreen')) {
+      pdfViewerPanel.classList.remove('pdf-pseudo-fullscreen');
+      syncFullscreenButtonLabel();
     }
   });
 

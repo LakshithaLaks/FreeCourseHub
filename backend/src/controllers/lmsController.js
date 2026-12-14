@@ -4,7 +4,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { formatCourse } = require('./courseController');
 const { requireEnrollment, syncStudentLmsState } = require('../services/lmsProgressService');
 const { generateModulePdfBuffer, generateCertificatePdfBuffer } = require('../services/pdfService');
-const { BUCKETS, uploadBuffer, downloadBuffer } = require('../services/storageService');
+const { BUCKETS, uploadBuffer, downloadBuffer, createSignedUrl } = require('../services/storageService');
 
 function sanitizeQuizQuestions(questions) {
   return (questions || []).map((q) => ({
@@ -251,7 +251,12 @@ async function getModuleContent(req, res, next) {
       .eq('module_id', moduleId);
 
     const [materialRes, topicsRes] = await Promise.all([
-      supabase.from('learning_materials').select('*').eq('module_id', moduleId).single(),
+      supabase
+        .from('learning_materials')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('module_id', moduleId)
+        .maybeSingle(),
       supabase
         .from('module_topics')
         .select('id, topic_title, topic_order')
@@ -261,6 +266,11 @@ async function getModuleContent(req, res, next) {
 
     if (materialRes.error) return next(materialRes.error);
     if (topicsRes.error) return next(topicsRes.error);
+    if (!materialRes.data) {
+      return next(new AppError('Learning material not found for this module.', 404, 'MATERIAL_NOT_FOUND'));
+    }
+
+    const { pdf_bucket: _hiddenBucket, pdf_path: _hiddenPath, ...safeMaterial } = materialRes.data;
 
     return res.status(200).json({
       success: true,
@@ -271,7 +281,11 @@ async function getModuleContent(req, res, next) {
           assessment_unlocked: true,
         },
         topics: topicsRes.data || [],
-        material: materialRes.data,
+        material: {
+          ...safeMaterial,
+          has_pdf: true,
+          pdf_filename: `FreeCourseHub-Module-${targetMod.module_number}.pdf`,
+        },
         attempts: lmsState.attempts.filter((a) => a.assessment_type === 'module' && a.module_id === moduleId),
       },
     });
@@ -281,65 +295,151 @@ async function getModuleContent(req, res, next) {
 }
 
 /**
+ * Shared security + storage lookup for protected module PDF requests.
+ * Verifies authentication, enrollment, module-to-course mapping, sequential unlock status,
+ * and guarantees a valid PDF exists in private Supabase Storage before serving.
+ */
+async function resolveAuthorizedModulePdf({ supabase, userId, courseId, moduleId }) {
+  const enrollment = await requireEnrollment(supabase, userId, courseId);
+  const lmsState = await syncStudentLmsState(supabase, userId, courseId);
+
+  const targetMod = lmsState.modules.find((m) => m.id === moduleId && m.course_id === courseId);
+  if (!targetMod) {
+    throw new AppError('Module not found in this course.', 404, 'MODULE_NOT_FOUND');
+  }
+
+  if (targetMod.status === 'locked') {
+    throw new AppError(
+      'This module is locked. Pass the previous module assessment before accessing its PDF.',
+      403,
+      'MODULE_LOCKED'
+    );
+  }
+
+  const [materialRes, topicsRes] = await Promise.all([
+    supabase
+      .from('learning_materials')
+      .select('*')
+      .eq('course_id', courseId)
+      .eq('module_id', moduleId)
+      .maybeSingle(),
+    supabase
+      .from('module_topics')
+      .select('topic_title, topic_order')
+      .eq('module_id', moduleId)
+      .order('topic_order', { ascending: true }),
+  ]);
+
+  if (materialRes.error) throw materialRes.error;
+  if (topicsRes.error) throw topicsRes.error;
+  if (!materialRes.data) {
+    throw new AppError('Study guide PDF metadata not found for this module.', 404, 'MATERIAL_NOT_FOUND');
+  }
+
+  const material = materialRes.data;
+  const storagePath = material.pdf_path || `${courseId}/module-${targetMod.module_number}.pdf`;
+  const bucket = material.pdf_bucket || BUCKETS.STUDY_MATERIALS;
+  const safeFileName = `FreeCourseHub-Module-${targetMod.module_number}.pdf`;
+
+  let pdfBuffer = null;
+  try {
+    pdfBuffer = await downloadBuffer(bucket, storagePath);
+  } catch {
+    pdfBuffer = await generateModulePdfBuffer({
+      course: enrollment.courses,
+      module: targetMod,
+      topics: topicsRes.data || [],
+      material,
+    });
+    await uploadBuffer(bucket, storagePath, pdfBuffer, 'application/pdf').catch(() => {});
+  }
+
+  return {
+    targetMod,
+    bucket,
+    storagePath,
+    safeFileName,
+    pdfBuffer,
+  };
+}
+
+/**
+ * GET /api/lms/courses/:courseId/modules/:moduleId/pdf-url
+ * Issues a short-lived (120s) signed Supabase Storage URL after strict enrollment & unlock checks.
+ */
+async function getModulePdfSignedUrl(req, res, next) {
+  try {
+    const supabase = getSupabaseClient();
+    const userId = req.user.id;
+    const { courseId, moduleId } = req.params;
+
+    const { targetMod, bucket, storagePath, safeFileName } = await resolveAuthorizedModulePdf({
+      supabase,
+      userId,
+      courseId,
+      moduleId,
+    });
+
+    const { signedUrl, expiresIn } = await createSignedUrl(bucket, storagePath, 120);
+
+    await supabase
+      .from('module_progress')
+      .update({ material_viewed: true, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('module_id', moduleId);
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).json({
+      success: true,
+      data: {
+        course_id: courseId,
+        module_id: moduleId,
+        module_number: targetMod.module_number,
+        title: targetMod.title,
+        filename: safeFileName,
+        signed_url: signedUrl,
+        expires_in: expiresIn,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
  * GET /api/lms/courses/:courseId/modules/:moduleId/pdf
- * Streams the protected module PDF from Supabase Storage (generating & caching on demand).
+ * Streams the protected module PDF from Supabase Storage (supports ?inline=1 for in-app viewing).
  */
 async function downloadModulePdf(req, res, next) {
   try {
     const supabase = getSupabaseClient();
     const userId = req.user.id;
     const { courseId, moduleId } = req.params;
+    const isInline = req.query.inline === '1' || req.query.disposition === 'inline';
 
-    const enrollment = await requireEnrollment(supabase, userId, courseId);
-    const lmsState = await syncStudentLmsState(supabase, userId, courseId);
+    const { safeFileName, pdfBuffer } = await resolveAuthorizedModulePdf({
+      supabase,
+      userId,
+      courseId,
+      moduleId,
+    });
 
-    const targetMod = lmsState.modules.find((m) => m.id === moduleId);
-    if (!targetMod) {
-      return next(new AppError('Module not found in this course.', 404, 'MODULE_NOT_FOUND'));
-    }
-
-    if (targetMod.status === 'locked') {
-      return next(
-        new AppError('Cannot download PDF for a locked module.', 403, 'MODULE_LOCKED')
-      );
-    }
-
-    const [materialRes, topicsRes] = await Promise.all([
-      supabase.from('learning_materials').select('*').eq('module_id', moduleId).single(),
-      supabase
-        .from('module_topics')
-        .select('topic_title, topic_order')
-        .eq('module_id', moduleId)
-        .order('topic_order', { ascending: true }),
-    ]);
-
-    if (materialRes.error) return next(materialRes.error);
-    const material = materialRes.data;
-    const storagePath = material.pdf_path || `${courseId}/module-${targetMod.module_number}.pdf`;
-    const bucket = material.pdf_bucket || BUCKETS.STUDY_MATERIALS;
-
-    let pdfBuffer;
-    try {
-      pdfBuffer = await downloadBuffer(bucket, storagePath);
-    } catch {
-      pdfBuffer = await generateModulePdfBuffer({
-        course: enrollment.courses,
-        module: targetMod,
-        topics: topicsRes.data || [],
-        material,
-      });
-      await uploadBuffer(bucket, storagePath, pdfBuffer, 'application/pdf').catch(() => {});
-    }
+    const progressPatch = isInline
+      ? { material_viewed: true, updated_at: new Date().toISOString() }
+      : { pdf_downloaded: true, material_viewed: true, updated_at: new Date().toISOString() };
 
     await supabase
       .from('module_progress')
-      .update({ pdf_downloaded: true, material_viewed: true, updated_at: new Date().toISOString() })
+      .update(progressPatch)
       .eq('user_id', userId)
       .eq('module_id', moduleId);
 
-    const safeFileName = `FreeCourseHub-Module-${targetMod.module_number}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `${isInline ? 'inline' : 'attachment'}; filename="${safeFileName}"`
+    );
     return res.status(200).send(pdfBuffer);
   } catch (err) {
     return next(err);
@@ -968,6 +1068,7 @@ async function downloadCertificatePdf(req, res, next) {
 module.exports = {
   getEnrolledCourseWorkspace,
   getModuleContent,
+  getModulePdfSignedUrl,
   downloadModulePdf,
   getModuleAssessment,
   submitModuleAssessment,

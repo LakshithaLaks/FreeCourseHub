@@ -107,6 +107,7 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       ['GET', '/api/progress/dashboard', null],
       ['GET', `/api/lms/courses/${dummyUuid}`, null],
       ['GET', `/api/lms/courses/${dummyUuid}/modules/${dummyUuid}`, null],
+      ['GET', `/api/lms/courses/${dummyUuid}/modules/${dummyUuid}/pdf-url`, null],
       ['GET', `/api/lms/courses/${dummyUuid}/modules/${dummyUuid}/pdf`, null],
       ['GET', `/api/lms/courses/${dummyUuid}/modules/${dummyUuid}/assessment`, null],
       ['POST', `/api/lms/courses/${dummyUuid}/modules/${dummyUuid}/assessment`, { answers: {} }],
@@ -183,10 +184,11 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
     assert.equal(syllabusRes.status, 200);
     assert.ok(syllabusRes.body.data.weeks.length >= 3);
 
-    // Enforce Task 5 public syllabus rule: NEVER include notes, PDF paths, or questions
+    // Enforce Task 5 public syllabus rule: NEVER include notes, PDF paths, signed URLs, or questions
     const rawSyllabus = JSON.stringify(syllabusRes.body.data);
-    assert.ok(!rawSyllabus.includes('detailed_theory'));
-    assert.ok(!rawSyllabus.includes('pdf_storage_path'));
+    assert.ok(!rawSyllabus.includes('theory_explanation'));
+    assert.ok(!rawSyllabus.includes('pdf_path'));
+    assert.ok(!rawSyllabus.includes('signed_url'));
     assert.ok(!rawSyllabus.includes('correct_option'));
     assert.ok(!rawSyllabus.includes('question_text'));
 
@@ -361,14 +363,19 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       const authA = { Authorization: `Bearer ${signupA.body.data.session.access_token}` };
       const authB = { Authorization: `Bearer ${signupB.body.data.session.access_token}` };
 
-      // Pick a seeded 4-week Python course (or first seeded course)
+      // Pick a seeded 4-week Python course (or first seeded course) and a distinct second course
       const coursesRes = await requestJson(baseUrl, 'GET', '/api/courses?search=Python');
       const targetCourse = (coursesRes.body.data || []).find((c) => c.duration_weeks >= 4) || coursesRes.body.data[0];
       const courseId = targetCourse.id;
+      const allCoursesList = await requestJson(baseUrl, 'GET', '/api/courses?limit=20');
+      const otherCourse = (allCoursesList.body.data || []).find((c) => c.id !== courseId);
 
-      // Enroll student A
+      // Enroll student A (and student B in another course for cross-course checks)
       const enrollRes = await requestJson(baseUrl, 'POST', '/api/enrollments', { course_id: courseId }, null, authA);
       assert.equal(enrollRes.status, 201);
+      if (otherCourse) {
+        await requestJson(baseUrl, 'POST', '/api/enrollments', { course_id: otherCourse.id }, null, authB);
+      }
 
       // Dashboard shows course enrolled
       const dash1 = await requestJson(baseUrl, 'GET', '/api/progress/dashboard', null, null, authA);
@@ -387,7 +394,33 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       assert.equal(firstMod.status, 'unlocked');
       assert.equal(secondMod.status, 'locked');
 
-      // Sequential protection: Module 2 content & PDF rejected while locked
+      // Unauthorized student B cannot fetch module 1 PDF or signed URL from courseId
+      const unauthSignedUrl = await requestJson(
+        baseUrl,
+        'GET',
+        `/api/lms/courses/${courseId}/modules/${firstMod.id}/pdf-url`,
+        null,
+        null,
+        authB
+      );
+      assert.equal(unauthSignedUrl.status, 403);
+      assert.equal(unauthSignedUrl.body.error.code, 'NOT_ENROLLED');
+
+      // Cross-course module-to-PDF mapping protection
+      if (otherCourse) {
+        const crossCoursePdf = await requestJson(
+          baseUrl,
+          'GET',
+          `/api/lms/courses/${otherCourse.id}/modules/${firstMod.id}/pdf-url`,
+          null,
+          null,
+          authB
+        );
+        assert.equal(crossCoursePdf.status, 404);
+        assert.equal(crossCoursePdf.body.error.code, 'MODULE_NOT_FOUND');
+      }
+
+      // Sequential protection: Module 2 content, PDF & signed URL rejected while locked
       const lockedModRes = await requestJson(
         baseUrl,
         'GET',
@@ -398,6 +431,17 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       );
       assert.equal(lockedModRes.status, 403);
       assert.equal(lockedModRes.body.error.code, 'MODULE_LOCKED');
+
+      const lockedSignedRes = await requestJson(
+        baseUrl,
+        'GET',
+        `/api/lms/courses/${courseId}/modules/${secondMod.id}/pdf-url`,
+        null,
+        null,
+        authA
+      );
+      assert.equal(lockedSignedRes.status, 403);
+      assert.equal(lockedSignedRes.body.error.code, 'MODULE_LOCKED');
 
       const lockedPdfRes = await requestRaw(
         baseUrl,
@@ -420,11 +464,13 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       assert.equal(earlyAssess.status, 403);
       assert.equal(earlyAssess.body.error.code, 'MATERIAL_REQUIRED');
 
-      // Complete all modules sequentially (reading notes, downloading PDF on first module, passing MCQ)
+      // Complete all modules sequentially (reading notes, signed URL + PDF download/inline, passing MCQ)
       const { data: allCorrectQuestions } = await supabase
         .from('assessment_questions')
         .select('id, assessment_type, module_id, week_id, correct_option')
         .eq('course_id', courseId);
+
+      let module1PdfBuf = null;
 
       for (let i = 0; i < allModules.length; i += 1) {
         const mod = allModules[i];
@@ -437,9 +483,44 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
           authA
         );
         assert.equal(modContent.status, 200);
-        assert.ok(modContent.body.data.material.detailed_theory.length > 50);
+        assert.ok(modContent.body.data.material.theory_explanation.length > 50);
+        assert.equal(modContent.body.data.material.pdf_path, undefined);
+        assert.equal(modContent.body.data.material.has_pdf, true);
 
         if (i === 0) {
+          // Verify short-lived signed URL endpoint + actual PDF bytes from Supabase Storage
+          const signedRes = await requestJson(
+            baseUrl,
+            'GET',
+            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
+            null,
+            null,
+            authA
+          );
+          assert.equal(signedRes.status, 200);
+          assert.equal(signedRes.body.data.module_id, mod.id);
+          assert.equal(signedRes.body.data.course_id, courseId);
+          assert.equal(signedRes.body.data.expires_in, 120);
+          assert.ok(signedRes.body.data.signed_url.startsWith('https://'));
+
+          const storageResp = await fetch(signedRes.body.data.signed_url);
+          assert.equal(storageResp.status, 200);
+          const storageBuf = Buffer.from(await storageResp.arrayBuffer());
+          assert.equal(storageBuf.slice(0, 5).toString('utf8'), '%PDF-');
+          module1PdfBuf = storageBuf;
+
+          // Verify inline stream mode + attachment download mode
+          const inlineRes = await requestRaw(
+            baseUrl,
+            'GET',
+            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf?inline=1`,
+            null,
+            authA
+          );
+          assert.equal(inlineRes.status, 200);
+          assert.ok(String(inlineRes.headers['content-disposition']).startsWith('inline;'));
+          assert.ok(String(inlineRes.headers['cache-control']).includes('no-store'));
+
           const pdfRes = await requestRaw(
             baseUrl,
             'GET',
@@ -449,7 +530,26 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
           );
           assert.equal(pdfRes.status, 200);
           assert.ok(String(pdfRes.headers['content-type']).includes('application/pdf'));
+          assert.ok(String(pdfRes.headers['content-disposition']).startsWith('attachment;'));
           assert.equal(pdfRes.buffer.slice(0, 5).toString('utf8'), '%PDF-');
+        } else if (i === 1) {
+          // Verify unlocked Module 2 loads its OWN distinct signed PDF
+          const signedRes2 = await requestJson(
+            baseUrl,
+            'GET',
+            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
+            null,
+            null,
+            authA
+          );
+          assert.equal(signedRes2.status, 200);
+          assert.equal(signedRes2.body.data.module_id, mod.id);
+          assert.equal(signedRes2.body.data.filename, 'FreeCourseHub-Module-2.pdf');
+          const storageResp2 = await fetch(signedRes2.body.data.signed_url);
+          assert.equal(storageResp2.status, 200);
+          const storageBuf2 = Buffer.from(await storageResp2.arrayBuffer());
+          assert.equal(storageBuf2.slice(0, 5).toString('utf8'), '%PDF-');
+          assert.notEqual(Buffer.compare(storageBuf2, module1PdfBuf), 0);
         }
 
         const qGet = await requestJson(

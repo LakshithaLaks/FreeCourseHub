@@ -72,7 +72,8 @@ Authorization: Bearer <access_token>
 | --- | --- | --- | --- |
 | `GET` | `/api/lms/courses/:courseId` | Bearer JWT + Enrolled | Full LMS workspace: weeks, module lock states, weekly assessments, assignments, final assessment status, and earned certificate |
 | `GET` | `/api/lms/courses/:courseId/modules/:moduleId` | Bearer JWT + Enrolled | Load detailed 11-section module learning material & mark `material_viewed` |
-| `GET` | `/api/lms/courses/:courseId/modules/:moduleId/pdf` | Bearer JWT + Enrolled | Stream formatted module study PDF (`application/pdf`) from private Supabase Storage |
+| `GET` | `/api/lms/courses/:courseId/modules/:moduleId/pdf-url` | Bearer JWT + Enrolled | Issue short-lived (120s) signed Supabase Storage URL for in-app PDF.js viewing |
+| `GET` | `/api/lms/courses/:courseId/modules/:moduleId/pdf` | Bearer JWT + Enrolled | Stream formatted module study PDF (`application/pdf`, `?inline=1` for inline preview) from private Supabase Storage |
 | `GET` | `/api/lms/courses/:courseId/modules/:moduleId/assessment` | Bearer JWT + Enrolled | Fetch module MCQ questions (requires viewing material/PDF first) & attempt history |
 | `POST` | `/api/lms/courses/:courseId/modules/:moduleId/assessment` | Bearer JWT + Enrolled | Submit module answers (`{ "answers": { "<questionId>": "A" } }`); unlocks next module on pass |
 | `GET` | `/api/lms/courses/:courseId/weeks/:weekNumber/assessment` | Bearer JWT + Enrolled | Fetch weekly assessment questions (unlocks when all modules in that week are completed) |

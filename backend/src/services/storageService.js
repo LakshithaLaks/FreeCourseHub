@@ -67,9 +67,25 @@ async function downloadBuffer(bucket, storagePath) {
   return Buffer.from(arrayBuffer);
 }
 
+async function createSignedUrl(bucket, storagePath, expiresInSeconds = 120) {
+  await ensurePrivateBuckets();
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.storage
+    .from(bucket)
+    .createSignedUrl(storagePath, expiresInSeconds);
+  if (error || !data?.signedUrl) {
+    throw error || new Error('Failed to generate signed storage URL.');
+  }
+  return {
+    signedUrl: data.signedUrl,
+    expiresIn: expiresInSeconds,
+  };
+}
+
 module.exports = {
   BUCKETS,
   ensurePrivateBuckets,
   uploadBuffer,
   downloadBuffer,
+  createSignedUrl,
 };
