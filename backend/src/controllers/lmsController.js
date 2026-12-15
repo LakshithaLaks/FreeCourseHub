@@ -544,16 +544,32 @@ async function submitModuleAssessment(req, res, next) {
     });
 
     const updatedState = await syncStudentLmsState(supabase, userId, courseId);
+    const updatedWeek = updatedState.weeks.find((w) => w.week_number === targetMod.week_number) || null;
+
+    let msg = 'Assessment not passed yet. Review explanations and try again.';
+    if (result.attempt.passed) {
+      msg = updatedWeek?.ready_for_assignment
+        ? `Week ${updatedWeek.week_number} modules completed! Please complete the Week ${updatedWeek.week_number} assignment to continue.`
+        : 'Assessment passed! Next module unlocked.';
+    }
 
     return res.status(200).json({
       success: true,
-      message: result.attempt.passed
-        ? 'Assessment passed! Next module unlocked.'
-        : 'Assessment not passed yet. Review explanations and try again.',
+      message: msg,
       data: {
         attempt: result.attempt,
         breakdown: result.breakdown,
         summary: updatedState.summary,
+        week_status: updatedWeek
+          ? {
+              week_number: updatedWeek.week_number,
+              all_modules_completed: updatedWeek.all_modules_completed,
+              assignment_submitted: updatedWeek.assignment_submitted,
+              ready_for_assignment: updatedWeek.ready_for_assignment,
+              ready_to_continue: updatedWeek.ready_to_continue,
+              has_next_week: updatedWeek.has_next_week,
+            }
+          : null,
       },
     });
   } catch (err) {
@@ -765,13 +781,122 @@ async function submitCourseAssignment(req, res, next) {
     if (subErr) return next(subErr);
 
     const updatedState = await syncStudentLmsState(supabase, userId, courseId);
+    const updatedWeek = updatedState.weeks.find((w) => w.week_number === assignment.week_number) || null;
+
+    const weekDoneMessage =
+      updatedWeek && updatedWeek.all_modules_completed
+        ? "Great work! You have completed this week's learning."
+        : 'Assignment submitted and evaluated successfully.';
 
     return res.status(201).json({
       success: true,
-      message: 'Assignment submitted and evaluated successfully.',
+      message: weekDoneMessage,
       data: {
         submission,
         summary: updatedState.summary,
+        week_status: updatedWeek
+          ? {
+              week_number: updatedWeek.week_number,
+              all_modules_completed: updatedWeek.all_modules_completed,
+              assignment_submitted: updatedWeek.assignment_submitted,
+              ready_for_assignment: updatedWeek.ready_for_assignment,
+              ready_to_continue: updatedWeek.ready_to_continue,
+              next_week_unlocked: updatedWeek.next_week_unlocked,
+              has_next_week: updatedWeek.has_next_week,
+            }
+          : null,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/lms/courses/:courseId/weeks/:weekNumber/continue
+ * Verifies all modules and the weekly assignment for `weekNumber` are completed,
+ * then unlocks Week `weekNumber + 1`'s first module in Supabase.
+ */
+async function continueToNextWeek(req, res, next) {
+  try {
+    const supabase = getSupabaseClient();
+    const userId = req.user.id;
+    const { courseId } = req.params;
+    const weekNumber = Number(req.params.weekNumber);
+
+    if (!Number.isInteger(weekNumber) || weekNumber < 1) {
+      return next(new AppError('Invalid week number.', 400, 'INVALID_WEEK'));
+    }
+
+    await requireEnrollment(supabase, userId, courseId);
+    const lmsState = await syncStudentLmsState(supabase, userId, courseId);
+
+    const currentWeek = lmsState.weeks.find((w) => w.week_number === weekNumber);
+    if (!currentWeek) {
+      return next(new AppError(`Week ${weekNumber} was not found in this course.`, 404, 'WEEK_NOT_FOUND'));
+    }
+
+    if (!currentWeek.all_modules_completed) {
+      return next(
+        new AppError(
+          `Complete all modules in Week ${weekNumber} before continuing to the next week.`,
+          403,
+          'MODULES_INCOMPLETE'
+        )
+      );
+    }
+
+    if (!currentWeek.assignment_submitted) {
+      return next(
+        new AppError(
+          `Please complete and submit the Week ${weekNumber} assignment before continuing to the next week.`,
+          403,
+          'ASSIGNMENT_REQUIRED'
+        )
+      );
+    }
+
+    const nextWeek = lmsState.weeks.find((w) => w.week_number === weekNumber + 1);
+    if (!nextWeek) {
+      return res.status(200).json({
+        success: true,
+        message: "Great work! You have completed all weekly learning modules and assignments.",
+        data: {
+          unlocked_week: null,
+          unlocked_module: null,
+          summary: lmsState.summary,
+        },
+      });
+    }
+
+    const nextFirstMod = lmsState.modules.find((m) => m.week_number === nextWeek.week_number);
+    if (nextFirstMod && nextFirstMod.status === 'locked') {
+      const nowIso = new Date().toISOString();
+      const { error: unlockErr } = await supabase.from('module_progress').upsert(
+        {
+          user_id: userId,
+          course_id: courseId,
+          module_id: nextFirstMod.id,
+          status: 'unlocked',
+          unlocked_at: nowIso,
+          updated_at: nowIso,
+        },
+        { onConflict: 'user_id,module_id' }
+      );
+      if (unlockErr) return next(unlockErr);
+    }
+
+    const refreshedState = await syncStudentLmsState(supabase, userId, courseId);
+    const refreshedFirstMod =
+      refreshedState.modules.find((m) => m.week_number === nextWeek.week_number) || null;
+
+    return res.status(200).json({
+      success: true,
+      message: `Week ${nextWeek.week_number} is now unlocked!`,
+      data: {
+        unlocked_week: nextWeek.week_number,
+        unlocked_module: refreshedFirstMod,
+        summary: refreshedState.summary,
       },
     });
   } catch (err) {
@@ -1074,6 +1199,7 @@ module.exports = {
   submitModuleAssessment,
   getWeeklyAssessment,
   submitWeeklyAssessment,
+  continueToNextWeek,
   submitCourseAssignment,
   downloadAssignmentFile,
   getFinalAssessment,

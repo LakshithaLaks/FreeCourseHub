@@ -31,17 +31,19 @@
   const materialLockedNotice = document.getElementById('material-locked-notice');
   const lockedNoticeTitle = document.getElementById('locked-notice-title');
   const lockedNoticeText = document.getElementById('locked-notice-text');
+  const goWeekAssignmentBtn = document.getElementById('go-week-assignment-btn');
   const jumpUnlockedModuleBtn = document.getElementById('jump-unlocked-module-btn');
   const materialLoading = document.getElementById('material-loading');
   const materialView = document.getElementById('material-view');
   const matBadge = document.getElementById('mat-badge');
   const matTitle = document.getElementById('mat-title');
   const matTopics = document.getElementById('mat-topics');
+  const weekWorkflowBanner = document.getElementById('week-workflow-banner');
   const matBody = document.getElementById('mat-body');
   const downloadModulePdfBtn = document.getElementById('download-module-pdf-btn');
   const takeModuleQuizBtn = document.getElementById('take-module-quiz-btn');
 
-  // Interactive PDF.js viewer controls
+  // Interactive Continuous PDF.js viewer controls
   const pdfViewerPanel = document.getElementById('pdf-viewer-panel');
   const pdfFilenameEl = document.getElementById('pdf-filename');
   const pdfPrevBtn = document.getElementById('pdf-prev-btn');
@@ -50,15 +52,16 @@
   const pdfPageCountEl = document.getElementById('pdf-page-count');
   const pdfZoomOutBtn = document.getElementById('pdf-zoom-out-btn');
   const pdfZoomInBtn = document.getElementById('pdf-zoom-in-btn');
+  const pdfZoomResetBtn = document.getElementById('pdf-zoom-reset-btn');
   const pdfZoomLabel = document.getElementById('pdf-zoom-label');
   const pdfFullscreenBtn = document.getElementById('pdf-fullscreen-btn');
   const pdfDownloadBtn = document.getElementById('pdf-download-btn');
+  const pdfViewport = document.getElementById('pdf-viewport');
   const pdfLoading = document.getElementById('pdf-loading');
   const pdfError = document.getElementById('pdf-error');
   const pdfErrorText = document.getElementById('pdf-error-text');
   const pdfRetryBtn = document.getElementById('pdf-retry-btn');
-  const pdfCanvasWrap = document.getElementById('pdf-canvas-wrap');
-  const pdfCanvas = document.getElementById('pdf-render-canvas');
+  const pdfPagesContainer = document.getElementById('pdf-pages-container');
 
   const finalAssessmentBox = document.getElementById('final-assessment-box');
   const weeklyAssessmentsList = document.getElementById('weekly-assessments-list');
@@ -83,14 +86,15 @@
   let workspaceData = null;
   let activeModule = null;
   let activeQuizContext = null; // { type: 'module'|'weekly'|'final', moduleId?, weekNumber? }
+  let pendingLockedWeekNumber = null;
 
   // PDF viewer state (scoped strictly per moduleLoadSeq to guarantee module->PDF accuracy)
   let moduleLoadSeq = 0;
+  let renderRunSeq = 0;
   let pdfDoc = null;
   let pdfPageNum = 1;
-  let pdfScale = 1.15;
-  let pdfRenderTask = null;
-  let pdfOwnerModuleId = null;
+  let pdfZoomFactor = 1.0; // 1.0 == 100% responsive fit-width
+  let activeRenderTasks = [];
 
   function switchTab(tabName) {
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
@@ -154,10 +158,22 @@
           })
           .join('');
 
+        let weekBadgeHtml = '';
+        if (week.ready_for_assignment) {
+          weekBadgeHtml = '<span class="cert-pill cert-no">Assignment Required</span>';
+        } else if (week.ready_to_continue) {
+          weekBadgeHtml = '<span class="cert-pill cert-yes">Ready for Next Week</span>';
+        } else if (week.all_modules_completed && week.assignment_submitted) {
+          weekBadgeHtml = '<span class="cert-pill cert-yes">Week Done</span>';
+        }
+
         return `
           <div style="margin-bottom:1.1rem;">
-            <div style="font-size:0.84rem;font-weight:700;color:var(--primary);margin-bottom:0.45rem;">
-              Week ${week.week_number}: ${escapeHtml(week.week_title)}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+              <div style="font-size:0.84rem;font-weight:700;color:var(--primary);">
+                Week ${week.week_number}: ${escapeHtml(week.week_title)}
+              </div>
+              ${weekBadgeHtml}
             </div>
             <div class="notes-list">${modButtons}</div>
           </div>
@@ -188,83 +204,155 @@
     const ready = Boolean(pdfDoc);
     pdfPageNumEl.textContent = ready ? String(pdfPageNum) : '0';
     pdfPageCountEl.textContent = ready ? String(pdfDoc.numPages) : '0';
-    pdfZoomLabel.textContent = `${Math.round(pdfScale * 100)}%`;
+    pdfZoomLabel.textContent = `${Math.round(pdfZoomFactor * 100)}%`;
 
     pdfPrevBtn.disabled = !ready || pdfPageNum <= 1;
     pdfNextBtn.disabled = !ready || pdfPageNum >= pdfDoc.numPages;
-    pdfZoomOutBtn.disabled = !ready || pdfScale <= 0.65;
-    pdfZoomInBtn.disabled = !ready || pdfScale >= 2.4;
+    pdfZoomOutBtn.disabled = !ready || pdfZoomFactor <= 0.65;
+    pdfZoomInBtn.disabled = !ready || pdfZoomFactor >= 2.15;
+    pdfZoomResetBtn.disabled = !ready || Math.abs(pdfZoomFactor - 1.0) < 0.05;
     pdfFullscreenBtn.disabled = !ready;
     pdfDownloadBtn.disabled = !activeModule;
   }
 
-  function resetPdfViewer(filenameText = 'Loading...') {
-    if (pdfRenderTask) {
+  function cancelActivePdfRenders() {
+    for (const task of activeRenderTasks) {
       try {
-        pdfRenderTask.cancel();
+        task.cancel();
       } catch {
         // Ignore cancelled task
       }
-      pdfRenderTask = null;
     }
+    activeRenderTasks = [];
+  }
+
+  function resetPdfViewer(filenameText = 'Loading...') {
+    cancelActivePdfRenders();
+    renderRunSeq += 1;
     if (pdfDoc && typeof pdfDoc.destroy === 'function') {
       pdfDoc.destroy().catch(() => {});
     }
     pdfDoc = null;
     pdfPageNum = 1;
-    pdfOwnerModuleId = null;
     pdfFilenameEl.textContent = filenameText;
-    pdfCanvasWrap.classList.add('hidden');
+    pdfPagesContainer.innerHTML = '';
+    pdfPagesContainer.classList.add('hidden');
     pdfError.classList.add('hidden');
     pdfLoading.classList.remove('hidden');
     updatePdfToolbarState();
   }
 
-  async function renderPdfPage(pageNumber, expectedSeq) {
+  function scrollToPdfPage(targetPage) {
+    if (!pdfDoc) return;
+    const clamped = Math.max(1, Math.min(pdfDoc.numPages, targetPage));
+    const sheet = pdfPagesContainer.querySelector(`.pdf-page-sheet[data-page="${clamped}"]`);
+    if (sheet) {
+      sheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      pdfPageNum = clamped;
+      updatePdfToolbarState();
+    }
+  }
+
+  function syncCurrentPageFromScroll() {
+    if (!pdfDoc) return;
+    const sheets = Array.from(pdfPagesContainer.querySelectorAll('.pdf-page-sheet'));
+    if (sheets.length === 0) return;
+
+    const viewportRect = pdfViewport.getBoundingClientRect();
+    const targetY = viewportRect.top + viewportRect.height * 0.35;
+    let bestPage = 1;
+    let bestDistance = Infinity;
+
+    for (const sheet of sheets) {
+      const rect = sheet.getBoundingClientRect();
+      const center = rect.top + rect.height / 2;
+      const dist = Math.abs(center - targetY);
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        bestPage = Number(sheet.dataset.page) || 1;
+      }
+    }
+
+    if (bestPage !== pdfPageNum) {
+      pdfPageNum = bestPage;
+      updatePdfToolbarState();
+    }
+  }
+
+  async function renderAllPdfPages(expectedSeq) {
     if (!pdfDoc || expectedSeq !== moduleLoadSeq) return;
 
-    if (pdfRenderTask) {
-      try {
-        pdfRenderTask.cancel();
-      } catch {
-        // Ignore cancelled render task
-      }
-      pdfRenderTask = null;
-    }
+    cancelActivePdfRenders();
+    renderRunSeq += 1;
+    const currentRun = renderRunSeq;
 
-    const page = await pdfDoc.getPage(pageNumber);
-    if (expectedSeq !== moduleLoadSeq) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const viewport = page.getViewport({ scale: pdfScale });
-    const renderViewport = page.getViewport({ scale: pdfScale * dpr });
-
-    const ctx = pdfCanvas.getContext('2d');
-    pdfCanvas.width = Math.floor(renderViewport.width);
-    pdfCanvas.height = Math.floor(renderViewport.height);
-    pdfCanvas.style.width = `${Math.floor(viewport.width)}px`;
-    pdfCanvas.style.height = `${Math.floor(viewport.height)}px`;
-
-    pdfRenderTask = page.render({
-      canvasContext: ctx,
-      viewport: renderViewport,
-    });
-
-    try {
-      await pdfRenderTask.promise;
-    } catch (err) {
-      if (err && err.name === 'RenderingCancelledException') return;
-      throw err;
-    } finally {
-      pdfRenderTask = null;
-    }
-
-    if (expectedSeq !== moduleLoadSeq) return;
-    pdfPageNum = pageNumber;
+    pdfPagesContainer.innerHTML = '';
+    pdfPagesContainer.classList.remove('hidden');
     pdfLoading.classList.add('hidden');
     pdfError.classList.add('hidden');
-    pdfCanvasWrap.classList.remove('hidden');
+
+    const firstPage = await pdfDoc.getPage(1);
+    if (expectedSeq !== moduleLoadSeq || currentRun !== renderRunSeq) return;
+
+    const baseUnscaled = firstPage.getViewport({ scale: 1 });
+    const availableWidth = Math.max(280, (pdfViewport.clientWidth || 760) - 44);
+    const fitScale = Math.min(1.35, Math.max(0.55, availableWidth / baseUnscaled.width));
+    const renderScale = fitScale * pdfZoomFactor;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const sheetSlots = [];
+    for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
+      const sheet = document.createElement('div');
+      sheet.className = 'pdf-page-sheet';
+      sheet.dataset.page = String(pageNumber);
+
+      const pageTag = document.createElement('div');
+      pageTag.className = 'pdf-page-badge';
+      pageTag.textContent = `Page ${pageNumber} of ${pdfDoc.numPages}`;
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'pdf-page-canvas';
+
+      sheet.appendChild(pageTag);
+      sheet.appendChild(canvas);
+      pdfPagesContainer.appendChild(sheet);
+      sheetSlots.push({ pageNumber, canvas });
+    }
+
     updatePdfToolbarState();
+
+    for (const slot of sheetSlots) {
+      if (expectedSeq !== moduleLoadSeq || currentRun !== renderRunSeq) return;
+      const page = slot.pageNumber === 1 ? firstPage : await pdfDoc.getPage(slot.pageNumber);
+      if (expectedSeq !== moduleLoadSeq || currentRun !== renderRunSeq) return;
+
+      const viewport = page.getViewport({ scale: renderScale });
+      const hiResViewport = page.getViewport({ scale: renderScale * dpr });
+
+      slot.canvas.width = Math.floor(hiResViewport.width);
+      slot.canvas.height = Math.floor(hiResViewport.height);
+      slot.canvas.style.width = `${Math.floor(viewport.width)}px`;
+      slot.canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      const ctx = slot.canvas.getContext('2d');
+      const task = page.render({
+        canvasContext: ctx,
+        viewport: hiResViewport,
+      });
+      activeRenderTasks.push(task);
+
+      try {
+        await task.promise;
+      } catch (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
+        throw err;
+      }
+    }
+
+    if (expectedSeq === moduleLoadSeq && currentRun === renderRunSeq) {
+      syncCurrentPageFromScroll();
+      updatePdfToolbarState();
+    }
   }
 
   async function loadModulePdf(courseId, moduleObj, expectedSeq) {
@@ -295,7 +383,6 @@
           withCredentials: false,
         }).promise;
       } catch {
-        // Fallback to authenticated Express stream if signed URL fetch is blocked by strict browser policies
         const pdfBuffer = await window.CourseApi.fetchModulePdfBuffer(courseId, moduleObj.id);
         if (expectedSeq !== moduleLoadSeq) return;
         loadedDoc = await window.pdfjsLib.getDocument({ data: pdfBuffer }).promise;
@@ -309,16 +396,97 @@
       }
 
       pdfDoc = loadedDoc;
-      pdfOwnerModuleId = moduleObj.id;
       pdfPageNum = 1;
-      await renderPdfPage(1, expectedSeq);
+      pdfViewport.scrollTop = 0;
+      await renderAllPdfPages(expectedSeq);
     } catch (err) {
       if (expectedSeq !== moduleLoadSeq) return;
       pdfLoading.classList.add('hidden');
-      pdfCanvasWrap.classList.add('hidden');
+      pdfPagesContainer.classList.add('hidden');
       pdfErrorText.textContent = err.message || 'Unable to display module PDF.';
       pdfError.classList.remove('hidden');
       updatePdfToolbarState();
+    }
+  }
+
+  function renderWeekWorkflowBanner(weekNumber) {
+    if (!weekWorkflowBanner || !workspaceData) {
+      weekWorkflowBanner?.classList.add('hidden');
+      return;
+    }
+
+    const weekObj = (workspaceData.weeks || []).find((w) => w.week_number === weekNumber);
+    if (!weekObj) {
+      weekWorkflowBanner.classList.add('hidden');
+      return;
+    }
+
+    if (weekObj.ready_for_assignment) {
+      weekWorkflowBanner.className = 'week-workflow-banner week-banner-assignment';
+      weekWorkflowBanner.innerHTML = `
+        <div>
+          <strong>Week ${weekObj.week_number} Modules Completed!</strong>
+          <p class="muted-text" style="margin:0.2rem 0 0;">
+            You have completed all modules for Week ${weekObj.week_number}. Please complete the Week ${weekObj.week_number} assignment to unlock the next week.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-open-week-assignment="${weekObj.week_number}">
+          Go to Week ${weekObj.week_number} Assignment &rarr;
+        </button>
+      `;
+      weekWorkflowBanner.classList.remove('hidden');
+      return;
+    }
+
+    if (weekObj.ready_to_continue) {
+      weekWorkflowBanner.className = 'week-workflow-banner week-banner-success';
+      weekWorkflowBanner.innerHTML = `
+        <div>
+          <strong>Great work! You have completed this week's learning.</strong>
+          <p class="muted-text" style="margin:0.2rem 0 0;">
+            Week ${weekObj.week_number} modules and assignment are complete. Click below to unlock Week ${weekObj.week_number + 1}.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-continue-week="${weekObj.week_number}">
+          Continue to Next Week &rarr;
+        </button>
+      `;
+      weekWorkflowBanner.classList.remove('hidden');
+      return;
+    }
+
+    weekWorkflowBanner.classList.add('hidden');
+    weekWorkflowBanner.innerHTML = '';
+  }
+
+  function openAssignmentForWeek(weekNumber) {
+    switchTab('assignments');
+    const card = courseAssignmentsList.querySelector(`[data-assignment-week="${weekNumber}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  async function handleContinueToNextWeek(weekNumber, triggerBtn) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Unlocking Next Week...';
+    }
+    try {
+      const res = await window.CourseApi.continueToNextWeek(activeCourseId, weekNumber);
+      showToast(res.message || 'Next week unlocked!', 'success');
+      await loadWorkspace({ keepActiveModule: false });
+      switchTab('modules');
+      const targetMod = res?.data?.unlocked_module;
+      if (targetMod?.id) {
+        await openModule(targetMod.id);
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = 'Continue to Next Week';
+      }
     }
   }
 
@@ -339,9 +507,23 @@
       materialLoading.classList.add('hidden');
       lockedNoticeTitle.textContent = `Module ${clickedMod.module_number}: ${clickedMod.title}`;
       lockedNoticeText.textContent =
-        clickedMod.module_number > 1
+        clickedMod.lock_message ||
+        (clickedMod.module_number > 1
           ? `This module is locked. Complete and pass Module ${clickedMod.module_number - 1}'s assessment to unlock its notes and PDF study guide.`
-          : 'This module is currently locked.';
+          : 'This module is currently locked.');
+
+      if (clickedMod.lock_reason === 'ASSIGNMENT_REQUIRED' || clickedMod.lock_reason === 'CONTINUE_REQUIRED') {
+        pendingLockedWeekNumber = Math.max(1, clickedMod.week_number - 1);
+        goWeekAssignmentBtn.textContent =
+          clickedMod.lock_reason === 'CONTINUE_REQUIRED'
+            ? `Open Week ${pendingLockedWeekNumber} & Continue`
+            : `Complete Week ${pendingLockedWeekNumber} Assignment`;
+        goWeekAssignmentBtn.classList.remove('hidden');
+      } else {
+        pendingLockedWeekNumber = null;
+        goWeekAssignmentBtn.classList.add('hidden');
+      }
+
       materialLockedNotice.classList.remove('hidden');
       renderModulesTree(workspaceData.weeks);
       return;
@@ -405,6 +587,7 @@
 
       materialLoading.classList.add('hidden');
       materialView.classList.remove('hidden');
+      renderWeekWorkflowBanner(module.week_number);
 
       // Refresh tree status silently so active selection & assessment unlock status stay current
       renderModulesTree(workspaceData.weeks);
@@ -525,8 +708,47 @@
         if (!a) return '';
         const sub = week.assignment_submission;
 
+        let workflowCardHtml = '';
+        if (week.ready_for_assignment) {
+          workflowCardHtml = `
+            <div class="week-workflow-banner week-banner-assignment" style="margin-bottom:1rem;">
+              <div>
+                <strong>Week ${week.week_number} Modules Complete!</strong>
+                <p class="muted-text" style="margin:0.2rem 0 0;">
+                  Complete and submit this assignment to unlock Week ${week.week_number + 1}.
+                </p>
+              </div>
+            </div>
+          `;
+        } else if (week.ready_to_continue) {
+          workflowCardHtml = `
+            <div class="week-workflow-banner week-banner-success" style="margin-bottom:1rem;">
+              <div>
+                <strong>Great work! You have completed this week's learning.</strong>
+                <p class="muted-text" style="margin:0.2rem 0 0;">
+                  Click below to unlock Week ${week.week_number + 1}'s modules.
+                </p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-continue-week="${week.week_number}">
+                Continue to Next Week &rarr;
+              </button>
+            </div>
+          `;
+        } else if (week.all_modules_completed && week.assignment_submitted && !week.has_next_week) {
+          workflowCardHtml = `
+            <div class="week-workflow-banner week-banner-success" style="margin-bottom:1rem;">
+              <div>
+                <strong>Great work! You have completed this week's learning.</strong>
+                <p class="muted-text" style="margin:0.2rem 0 0;">
+                  All weekly modules and assignments are complete! Proceed to Weekly &amp; Final Assessments.
+                </p>
+              </div>
+            </div>
+          `;
+        }
+
         return `
-          <div class="card-panel">
+          <div class="card-panel" data-assignment-week="${week.week_number}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem;">
               <div>
                 <span class="domain-badge">Week ${week.week_number} Assignment</span>
@@ -539,6 +761,8 @@
                 ${sub ? `Evaluated • ${sub.marks_obtained}/${a.max_marks}` : 'Pending Submission'}
               </span>
             </div>
+
+            ${workflowCardHtml}
 
             <p style="margin:0.85rem 0;">${escapeHtml(a.instructions)}</p>
 
@@ -644,6 +868,9 @@
       renderAssessmentsTab(workspaceData);
       renderAssignmentsTab(workspaceData.weeks);
       renderCertificateTab(workspaceData);
+      if (activeModule) {
+        renderWeekWorkflowBanner(activeModule.week_number);
+      }
 
       loadingBox.classList.add('hidden');
       contentBox.classList.remove('hidden');
@@ -766,7 +993,7 @@
         res = await window.CourseApi.submitFinalAssessment(activeCourseId, answers);
       }
 
-      const { attempt, breakdown, certificate } = res.data;
+      const { attempt, breakdown, certificate, week_status: weekStatus } = res.data;
       quizForm.classList.add('hidden');
       quizResult.classList.remove('hidden');
 
@@ -775,6 +1002,21 @@
             Certificate Generated! ID: <strong>${escapeHtml(certificate.certificate_code)}</strong> — visit the Certificate tab to download your PDF.
           </div>`
         : '';
+
+      const weekAssignmentPrompt =
+        attempt.passed && weekStatus?.ready_for_assignment
+          ? `<div class="week-workflow-banner week-banner-assignment" style="margin-top:0.85rem;">
+              <div>
+                <strong>Week ${weekStatus.week_number} Modules Completed!</strong>
+                <p class="muted-text" style="margin:0.2rem 0 0;">
+                  Please complete the Week ${weekStatus.week_number} assignment to unlock Week ${weekStatus.week_number + 1}.
+                </p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-open-week-assignment="${weekStatus.week_number}">
+                Go to Week ${weekStatus.week_number} Assignment &rarr;
+              </button>
+            </div>`
+          : '';
 
       quizResult.innerHTML = `
         <div class="card-panel" style="margin-bottom:1rem;">
@@ -786,6 +1028,7 @@
           </div>
           <p class="muted-text" style="margin:0.5rem 0 0;">${escapeHtml(res.message)}</p>
           ${certNote}
+          ${weekAssignmentPrompt}
         </div>
         <div class="quiz-breakdown">
           ${(breakdown || [])
@@ -827,6 +1070,12 @@
   });
 
   quizResult.addEventListener('click', (event) => {
+    const assignBtn = event.target.closest('[data-open-week-assignment]');
+    if (assignBtn) {
+      quizModal.classList.add('hidden');
+      openAssignmentForWeek(Number(assignBtn.dataset.openWeekAssignment));
+      return;
+    }
     if (event.target.id === 'done-quiz-btn') {
       quizModal.classList.add('hidden');
     } else if (event.target.id === 'retake-quiz-btn' && activeQuizContext) {
@@ -851,6 +1100,26 @@
     const btn = event.target.closest('[data-select-module]');
     if (!btn) return;
     openModule(btn.dataset.selectModule);
+  });
+
+  goWeekAssignmentBtn?.addEventListener('click', () => {
+    if (pendingLockedWeekNumber) {
+      openAssignmentForWeek(pendingLockedWeekNumber);
+    } else {
+      switchTab('assignments');
+    }
+  });
+
+  weekWorkflowBanner?.addEventListener('click', (event) => {
+    const assignBtn = event.target.closest('[data-open-week-assignment]');
+    if (assignBtn) {
+      openAssignmentForWeek(Number(assignBtn.dataset.openWeekAssignment));
+      return;
+    }
+    const contBtn = event.target.closest('[data-continue-week]');
+    if (contBtn) {
+      handleContinueToNextWeek(Number(contBtn.dataset.continueWeek), contBtn);
+    }
   });
 
   jumpUnlockedModuleBtn.addEventListener('click', () => {
@@ -890,26 +1159,34 @@
     handlePdfDownload(pdfDownloadBtn, 'Download PDF')
   );
 
+  pdfViewport.addEventListener('scroll', syncCurrentPageFromScroll, { passive: true });
+
   pdfPrevBtn.addEventListener('click', () => {
     if (!pdfDoc || pdfPageNum <= 1) return;
-    renderPdfPage(pdfPageNum - 1, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+    scrollToPdfPage(pdfPageNum - 1);
   });
 
   pdfNextBtn.addEventListener('click', () => {
     if (!pdfDoc || pdfPageNum >= pdfDoc.numPages) return;
-    renderPdfPage(pdfPageNum + 1, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+    scrollToPdfPage(pdfPageNum + 1);
   });
 
   pdfZoomInBtn.addEventListener('click', () => {
-    if (!pdfDoc || pdfScale >= 2.4) return;
-    pdfScale = Math.min(2.4, +(pdfScale + 0.2).toFixed(2));
-    renderPdfPage(pdfPageNum, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+    if (!pdfDoc || pdfZoomFactor >= 2.15) return;
+    pdfZoomFactor = Math.min(2.2, +(pdfZoomFactor + 0.2).toFixed(2));
+    renderAllPdfPages(moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
   });
 
   pdfZoomOutBtn.addEventListener('click', () => {
-    if (!pdfDoc || pdfScale <= 0.65) return;
-    pdfScale = Math.max(0.6, +(pdfScale - 0.2).toFixed(2));
-    renderPdfPage(pdfPageNum, moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+    if (!pdfDoc || pdfZoomFactor <= 0.65) return;
+    pdfZoomFactor = Math.max(0.6, +(pdfZoomFactor - 0.2).toFixed(2));
+    renderAllPdfPages(moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
+  });
+
+  pdfZoomResetBtn.addEventListener('click', () => {
+    if (!pdfDoc) return;
+    pdfZoomFactor = 1.0;
+    renderAllPdfPages(moduleLoadSeq).catch((err) => showToast(err.message, 'error'));
   });
 
   pdfRetryBtn.addEventListener('click', () => {
@@ -922,6 +1199,11 @@
       document.fullscreenElement === pdfViewerPanel ||
       pdfViewerPanel.classList.contains('pdf-pseudo-fullscreen');
     pdfFullscreenBtn.textContent = isFs ? 'Exit Fullscreen' : 'Fullscreen';
+    if (pdfDoc) {
+      setTimeout(() => {
+        renderAllPdfPages(moduleLoadSeq).catch(() => {});
+      }, 120);
+    }
   }
 
   pdfFullscreenBtn.addEventListener('click', async () => {
@@ -1020,6 +1302,12 @@
   });
 
   courseAssignmentsList.addEventListener('click', async (event) => {
+    const contBtn = event.target.closest('[data-continue-week]');
+    if (contBtn) {
+      await handleContinueToNextWeek(Number(contBtn.dataset.continueWeek), contBtn);
+      return;
+    }
+
     const btn = event.target.closest('[data-download-assign-file]');
     if (!btn) return;
     try {

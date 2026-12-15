@@ -106,25 +106,20 @@ function stampPageNumbers(doc, footerLeft) {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i += 1) {
     doc.switchToPage(i);
-    const bottomY = doc.page.height - 36;
-    doc
-      .font('Helvetica')
-      .fontSize(8.5)
-      .fillColor('#64748b')
-      .text(footerLeft, doc.page.margins.left, bottomY, { lineBreak: false });
-    doc
-      .font('Helvetica')
-      .fontSize(8.5)
-      .fillColor('#64748b')
-      .text(
-        `Page ${i + 1} of ${range.count}`,
-        doc.page.margins.left,
-        bottomY,
-        {
-          width: doc.page.width - doc.page.margins.left - doc.page.margins.right,
-          align: 'right',
-        }
-      );
+    const prevBottom = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+
+    const bottomY = doc.page.height - 34;
+    const pageLabel = `Page ${i + 1} of ${range.count}`;
+
+    doc.font('Helvetica').fontSize(8.5).fillColor('#64748b');
+    doc.text(footerLeft, doc.page.margins.left, bottomY, { lineBreak: false });
+
+    const labelWidth = doc.widthOfString(pageLabel);
+    const rightX = doc.page.width - doc.page.margins.right - labelWidth;
+    doc.text(pageLabel, rightX, bottomY, { lineBreak: false });
+
+    doc.page.margins.bottom = prevBottom;
   }
 }
 
@@ -328,7 +323,7 @@ async function generateCertificatePdfBuffer(cert) {
         .font('Helvetica-Bold')
         .fontSize(10)
         .fillColor('#0f172a')
-        .text('FreeCourseHub Academic Board', 110, h - 90, { width: 180, align: 'center' });
+        .text('FreeCourseHub Academic Board', 110, h - 90, { width: 180, align: 'center', lineBreak: false });
 
       doc
         .font('Helvetica')
@@ -338,7 +333,7 @@ async function generateCertificatePdfBuffer(cert) {
           `Verified by FreeCourseHub  •  Certificate ID: ${cert.certificate_code}`,
           w - 360,
           h - 90,
-          { width: 270, align: 'right' }
+          { width: 270, align: 'right', lineBreak: false }
         );
     },
     { size: 'A4', layout: 'landscape', margins: { top: 24, bottom: 24, left: 24, right: 24 } }

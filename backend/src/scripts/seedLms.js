@@ -275,8 +275,64 @@ async function seedLmsData({ uploadPdfs = true } = {}) {
   };
 }
 
+async function refreshAllModulePdfs() {
+  const supabase = getSupabaseClient();
+  await ensurePrivateBuckets();
+
+  const { data: courses, error: cErr } = await supabase
+    .from('courses')
+    .select('id, course_name, domain, description, duration_weeks');
+  if (cErr) throw cErr;
+
+  const courseMap = new Map((courses || []).map((c) => [c.id, c]));
+
+  const { data: modules, error: mErr } = await supabase
+    .from('course_modules')
+    .select('*')
+    .order('module_number', { ascending: true });
+  if (mErr) throw mErr;
+
+  const { data: materials, error: lmErr } = await supabase.from('learning_materials').select('*');
+  if (lmErr) throw lmErr;
+
+  const { data: allTopics, error: tErr } = await supabase
+    .from('module_topics')
+    .select('module_id, topic_title, topic_order')
+    .order('topic_order', { ascending: true });
+  if (tErr) throw tErr;
+
+  const matByMod = new Map((materials || []).map((m) => [m.module_id, m]));
+  const topicsByMod = new Map();
+  for (const t of allTopics || []) {
+    if (!topicsByMod.has(t.module_id)) topicsByMod.set(t.module_id, []);
+    topicsByMod.get(t.module_id).push(t);
+  }
+
+  let refreshed = 0;
+  for (const mod of modules || []) {
+    const course = courseMap.get(mod.course_id);
+    const material = matByMod.get(mod.id);
+    if (!course || !material) continue;
+
+    const pdfPath = material.pdf_path || `${course.id}/module-${mod.module_number}.pdf`;
+    const bucket = material.pdf_bucket || BUCKETS.STUDY_MATERIALS;
+    const pdfBuf = await generateModulePdfBuffer({
+      course,
+      module: mod,
+      topics: topicsByMod.get(mod.id) || [],
+      material,
+    });
+    await uploadBuffer(bucket, pdfPath, pdfBuf, 'application/pdf');
+    refreshed += 1;
+  }
+
+  return { refreshed };
+}
+
 if (require.main === module) {
-  seedLmsData({ uploadPdfs: true })
+  const onlyRefresh = process.argv.includes('--refresh-pdfs');
+  const job = onlyRefresh ? refreshAllModulePdfs() : seedLmsData({ uploadPdfs: true });
+  job
     .then((summary) => {
       console.log('LMS Seeding Completed:', summary);
       process.exit(0);
@@ -289,4 +345,5 @@ if (require.main === module) {
 
 module.exports = {
   seedLmsData,
+  refreshAllModulePdfs,
 };

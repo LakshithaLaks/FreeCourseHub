@@ -188,12 +188,19 @@
         btn.disabled = true;
         btn.textContent = 'Logging out...';
         await window.CourseApi.logout();
-        window.location.href = './login.html';
+        window.location.replace('./login.html');
       });
     });
   }
 
   async function requireAuthPage() {
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted && !isLoggedIn()) {
+        const target = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.replace(`./login.html?reason=session_expired&redirect=${target}`);
+      }
+    });
+
     const stored = window.CourseApi.readStoredSession();
     if (!stored?.session?.access_token) {
       const target = encodeURIComponent(window.location.pathname + window.location.search);
@@ -214,9 +221,48 @@
     } catch {
       window.CourseApi.clearStoredSession();
       const target = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.replace(`./login.html?redirect=${target}`);
+      window.location.replace(`./login.html?reason=session_expired&redirect=${target}`);
       return null;
     }
+  }
+
+  function evaluatePasswordStrength(password) {
+    const val = String(password || '');
+    const checks = {
+      length: val.length >= 8,
+      upper: /[A-Z]/.test(val),
+      lower: /[a-z]/.test(val),
+      number: /[0-9]/.test(val),
+      special: /[^A-Za-z0-9]/.test(val),
+    };
+    const passedCount = Object.values(checks).filter(Boolean).length;
+    const valid = passedCount === 5;
+
+    let level = 'Weak';
+    let colorClass = 'weak';
+    if (valid) {
+      level = 'Strong';
+      colorClass = 'strong';
+    } else if (passedCount >= 3 && val.length >= 6) {
+      level = 'Medium';
+      colorClass = 'medium';
+    }
+
+    const missingMessages = [];
+    if (!checks.length) missingMessages.push('at least 8 characters');
+    if (!checks.upper) missingMessages.push('an uppercase letter (A-Z)');
+    if (!checks.lower) missingMessages.push('a lowercase letter (a-z)');
+    if (!checks.number) missingMessages.push('a number (0-9)');
+    if (!checks.special) missingMessages.push('a special character (!@#$...)');
+
+    return {
+      score: passedCount,
+      level,
+      colorClass,
+      valid,
+      checks,
+      missingMessages,
+    };
   }
 
   async function redirectIfAuthenticated() {
@@ -282,5 +328,6 @@
     syncNavbarAuth,
     requireAuthPage,
     redirectIfAuthenticated,
+    evaluatePasswordStrength,
   };
 })();

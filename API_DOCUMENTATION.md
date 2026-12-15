@@ -78,6 +78,7 @@ Authorization: Bearer <access_token>
 | `POST` | `/api/lms/courses/:courseId/modules/:moduleId/assessment` | Bearer JWT + Enrolled | Submit module answers (`{ "answers": { "<questionId>": "A" } }`); unlocks next module on pass |
 | `GET` | `/api/lms/courses/:courseId/weeks/:weekNumber/assessment` | Bearer JWT + Enrolled | Fetch weekly assessment questions (unlocks when all modules in that week are completed) |
 | `POST` | `/api/lms/courses/:courseId/weeks/:weekNumber/assessment` | Bearer JWT + Enrolled | Submit weekly assessment answers and compute marks/percentage/pass status |
+| `POST` | `/api/lms/courses/:courseId/weeks/:weekNumber/continue` | Bearer JWT + Enrolled | Unlock next week's first module after completing all modules and assignment for `weekNumber` |
 | `POST` | `/api/lms/courses/:courseId/assignments/:assignmentId/submit` | Bearer JWT + Enrolled | Submit assignment via `multipart/form-data` (`answer_text` and/or `file`: `.pdf`, `.txt`, `.md`, `.js`, `.py`, `.html`, `.css`, `.zip`, max 5 MB) or JSON |
 | `GET` | `/api/lms/courses/:courseId/assignments/:assignmentId/file` | Bearer JWT + Enrolled | Download student's own submitted assignment file from `assignment-submissions` bucket |
 | `GET` | `/api/lms/courses/:courseId/final-assessment` | Bearer JWT + Enrolled | Fetch 15-question final assessment (unlocks after modules, weekly assessments & assignments complete) |

@@ -139,9 +139,14 @@
                 <span class="cert-pill cert-no" style="margin-bottom:0.5rem;">Module Locked</span>
                 <h3 id="locked-notice-title" style="margin:0 0 0.4rem;">This module is currently locked</h3>
                 <p id="locked-notice-text" class="muted-text" style="max-width:520px;margin:0 auto 1rem;"></p>
-                <button type="button" id="jump-unlocked-module-btn" class="btn btn-primary btn-sm">
-                  Go to Current Unlocked Module
-                </button>
+                <div class="toolbar-actions" style="justify-content:center;">
+                  <button type="button" id="go-week-assignment-btn" class="btn btn-primary btn-sm hidden">
+                    Complete Weekly Assignment
+                  </button>
+                  <button type="button" id="jump-unlocked-module-btn" class="btn btn-outline btn-sm">
+                    Go to Current Unlocked Module
+                  </button>
+                </div>
               </div>
 
               <div id="material-loading" class="state-box hidden" role="status">
@@ -166,7 +171,10 @@
                   </div>
                 </div>
 
-                <!-- Built-in Protected PDF Viewer (PDF.js + Signed Storage URL) -->
+                <!-- Weekly Assignment / Continue to Next Week Callout -->
+                <div id="week-workflow-banner" class="week-workflow-banner hidden" role="status"></div>
+
+                <!-- Built-in Continuous Scrolling Protected PDF Viewer (PDF.js + Signed Storage URL) -->
                 <section id="pdf-viewer-panel" class="pdf-viewer-panel" aria-label="Module PDF Viewer">
                   <div class="pdf-toolbar">
                     <div class="pdf-toolbar-info">
@@ -185,8 +193,9 @@
 
                       <div class="pdf-control-group" role="group" aria-label="Zoom controls">
                         <button type="button" id="pdf-zoom-out-btn" class="btn btn-outline btn-sm" title="Zoom out" disabled>&minus;</button>
-                        <span id="pdf-zoom-label" class="pdf-zoom-label">115%</span>
+                        <span id="pdf-zoom-label" class="pdf-zoom-label">100%</span>
                         <button type="button" id="pdf-zoom-in-btn" class="btn btn-outline btn-sm" title="Zoom in" disabled>+</button>
+                        <button type="button" id="pdf-zoom-reset-btn" class="btn btn-outline btn-sm" title="Reset zoom" disabled>Fit</button>
                       </div>
 
                       <div class="pdf-control-group">
@@ -210,9 +219,7 @@
                       <button type="button" id="pdf-retry-btn" class="btn btn-outline btn-sm">Retry</button>
                     </div>
 
-                    <div id="pdf-canvas-wrap" class="pdf-canvas-wrap hidden">
-                      <canvas id="pdf-render-canvas"></canvas>
-                    </div>
+                    <div id="pdf-pages-container" class="pdf-pages-stack hidden" aria-label="PDF document pages"></div>
                   </div>
                 </section>
 

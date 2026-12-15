@@ -1427,29 +1427,52 @@ textarea:focus {
 
 .pdf-viewport {
   position: relative;
-  min-height: 460px;
-  max-height: 680px;
-  overflow: auto;
-  padding: 1rem;
+  min-height: 480px;
+  max-height: 700px;
+  overflow-y: auto;
+  overflow-x: auto;
+  padding: 1.25rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   background: var(--bg);
+  scroll-behavior: smooth;
 }
 
-.pdf-canvas-wrap {
+.pdf-pages-stack {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
   width: 100%;
 }
 
-#pdf-render-canvas {
+.pdf-page-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+}
+
+.pdf-page-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.16rem 0.65rem;
+}
+
+.pdf-page-canvas {
   display: block;
   max-width: none;
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: var(--shadow-lg);
   background: #ffffff;
+  border: 1px solid var(--border);
 }
 
 .pdf-viewer-panel:fullscreen,
@@ -1470,6 +1493,121 @@ textarea:focus {
   max-height: none;
 }
 
+/* ==========================================================================
+   Password Strength Indicator
+   ========================================================================== */
+.password-meter {
+  margin-top: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.password-meter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  margin-bottom: 0.45rem;
+}
+
+.strength-label {
+  font-weight: 700;
+}
+
+.strength-label.strength-weak {
+  color: #dc2626;
+}
+
+.strength-label.strength-medium {
+  color: #d97706;
+}
+
+.strength-label.strength-strong {
+  color: #16a34a;
+}
+
+.password-meter-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-bottom: 0.55rem;
+}
+
+.password-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.password-meter-fill.strength-weak {
+  background: #dc2626;
+}
+
+.password-meter-fill.strength-medium {
+  background: #f59e0b;
+}
+
+.password-meter-fill.strength-strong {
+  background: #16a34a;
+}
+
+.password-criteria-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.22rem 0.75rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.password-criteria-list li.met {
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Weekly Assignment & Progression Banners + Consistent UI Polish
+   ========================================================================== */
+.week-workflow-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding: 1rem 1.15rem;
+  border-radius: 12px;
+  margin: 0.9rem 0 1.15rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.week-workflow-banner.week-banner-assignment {
+  border-left: 4px solid var(--primary);
+}
+
+.week-workflow-banner.week-banner-success {
+  background: var(--success-bg);
+  border-color: var(--success);
+  border-left: 4px solid var(--success);
+}
+
+.card-panel,
+.dash-item-card,
+.auth-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.dash-item-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
 @media (max-width: 720px) {
   .pdf-toolbar {
     padding: 0.65rem 0.75rem;
@@ -1482,7 +1620,16 @@ textarea:focus {
 
   .pdf-viewport {
     min-height: 360px;
-    max-height: 520px;
-    padding: 0.65rem;
+    max-height: 540px;
+    padding: 0.75rem;
+  }
+
+  .password-criteria-list {
+    grid-template-columns: 1fr;
+  }
+
+  .week-workflow-banner {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

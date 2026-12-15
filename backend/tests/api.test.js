@@ -5,6 +5,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const app = require('../src/app');
 const { getSupabaseClient } = require('../src/config/supabase');
+const pdfjs = require('../../frontend/js/vendor/pdf.min.js');
+
+pdfjs.GlobalWorkerOptions.workerSrc = require.resolve('../../frontend/js/vendor/pdf.worker.min.js');
+
+async function assertPdfHasNoBlankPages(pdfBuffer) {
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(pdfBuffer), verbosity: 0 }).promise;
+  assert.ok(doc.numPages >= 1, 'PDF must have at least 1 page');
+  for (let p = 1; p <= doc.numPages; p += 1) {
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    const txt = tc.items.map((item) => item.str).join(' ').trim();
+    assert.ok(txt.length > 60, `PDF page ${p} of ${doc.numPages} appears blank/sparse (${txt.length} chars)`);
+  }
+  await doc.destroy();
+}
 
 function requestRaw(baseUrl, method, urlPath, bodyBuffer = null, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
@@ -151,9 +166,17 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       new_password: '12',
     });
     assert.equal(resetRes.status, 400);
+
+    const weakSignup = await requestJson(baseUrl, 'POST', '/api/auth/signup', {
+      full_name: 'Weak Pass Student',
+      email: 'weak.student@gmail.com',
+      password: 'weakpassword',
+    });
+    assert.equal(weakSignup.status, 400);
+    assert.equal(weakSignup.body.error.code, 'VALIDATION_ERROR');
   });
 
-  await t.test('Public frontend exposes no service role secrets, no course management UI, and separate View Course + Enroll controls', async () => {
+  await t.test('Public frontend exposes no service role secrets, uses sessionStorage, and has separate View Course + Enroll controls', async () => {
     const frontendDir = path.resolve(__dirname, '../../frontend');
     const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith('.html'));
     for (const file of htmlFiles) {
@@ -164,6 +187,7 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
     const apiJs = fs.readFileSync(path.join(frontendDir, 'js/api.js'), 'utf8');
     assert.ok(!/sb_secret|SUPABASE_SERVICE_ROLE_KEY/.test(apiJs));
     assert.ok(!/createCourse|updateCourse|deleteCourse/.test(apiJs));
+    assert.ok(apiJs.includes('sessionStorage.setItem'), 'Auth session must use sessionStorage');
 
     const commonJs = fs.readFileSync(path.join(frontendDir, 'js/common.js'), 'utf8');
     assert.ok(commonJs.includes('View Course'), 'Separate View Course button missing in common.js');
@@ -464,7 +488,7 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
       assert.equal(earlyAssess.status, 403);
       assert.equal(earlyAssess.body.error.code, 'MATERIAL_REQUIRED');
 
-      // Complete all modules sequentially (reading notes, signed URL + PDF download/inline, passing MCQ)
+      // Progress week-by-week: modules -> assignment gate -> Continue to Next Week -> weekly assessment
       const { data: allCorrectQuestions } = await supabase
         .from('assessment_questions')
         .select('id, assessment_type, module_id, week_id, correct_option')
@@ -472,116 +496,146 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
 
       let module1PdfBuf = null;
 
-      for (let i = 0; i < allModules.length; i += 1) {
-        const mod = allModules[i];
-        const modContent = await requestJson(
-          baseUrl,
-          'GET',
-          `/api/lms/courses/${courseId}/modules/${mod.id}`,
-          null,
-          null,
-          authA
-        );
-        assert.equal(modContent.status, 200);
-        assert.ok(modContent.body.data.material.theory_explanation.length > 50);
-        assert.equal(modContent.body.data.material.pdf_path, undefined);
-        assert.equal(modContent.body.data.material.has_pdf, true);
+      for (let wIdx = 0; wIdx < weeks.length; wIdx += 1) {
+        const week = weeks[wIdx];
+        const nextWeek = weeks[wIdx + 1] || null;
+        const weekMods = week.modules || [];
 
-        if (i === 0) {
-          // Verify short-lived signed URL endpoint + actual PDF bytes from Supabase Storage
-          const signedRes = await requestJson(
+        for (let mIdx = 0; mIdx < weekMods.length; mIdx += 1) {
+          const mod = weekMods[mIdx];
+          const modContent = await requestJson(
             baseUrl,
             'GET',
-            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
+            `/api/lms/courses/${courseId}/modules/${mod.id}`,
             null,
             null,
             authA
           );
-          assert.equal(signedRes.status, 200);
-          assert.equal(signedRes.body.data.module_id, mod.id);
-          assert.equal(signedRes.body.data.course_id, courseId);
-          assert.equal(signedRes.body.data.expires_in, 120);
-          assert.ok(signedRes.body.data.signed_url.startsWith('https://'));
+          assert.equal(modContent.status, 200);
+          assert.ok(modContent.body.data.material.theory_explanation.length > 50);
+          assert.equal(modContent.body.data.material.pdf_path, undefined);
+          assert.equal(modContent.body.data.material.has_pdf, true);
 
-          const storageResp = await fetch(signedRes.body.data.signed_url);
-          assert.equal(storageResp.status, 200);
-          const storageBuf = Buffer.from(await storageResp.arrayBuffer());
-          assert.equal(storageBuf.slice(0, 5).toString('utf8'), '%PDF-');
-          module1PdfBuf = storageBuf;
+          if (wIdx === 0 && mIdx === 0) {
+            // Verify short-lived signed URL + zero empty PDF pages
+            const signedRes = await requestJson(
+              baseUrl,
+              'GET',
+              `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
+              null,
+              null,
+              authA
+            );
+            assert.equal(signedRes.status, 200);
+            assert.equal(signedRes.body.data.module_id, mod.id);
+            assert.equal(signedRes.body.data.course_id, courseId);
+            assert.equal(signedRes.body.data.expires_in, 120);
+            assert.ok(signedRes.body.data.signed_url.startsWith('https://'));
 
-          // Verify inline stream mode + attachment download mode
-          const inlineRes = await requestRaw(
+            const storageResp = await fetch(signedRes.body.data.signed_url);
+            assert.equal(storageResp.status, 200);
+            const storageBuf = Buffer.from(await storageResp.arrayBuffer());
+            assert.equal(storageBuf.slice(0, 5).toString('utf8'), '%PDF-');
+            await assertPdfHasNoBlankPages(storageBuf);
+            module1PdfBuf = storageBuf;
+
+            // Verify inline stream mode + attachment download mode
+            const inlineRes = await requestRaw(
+              baseUrl,
+              'GET',
+              `/api/lms/courses/${courseId}/modules/${mod.id}/pdf?inline=1`,
+              null,
+              authA
+            );
+            assert.equal(inlineRes.status, 200);
+            assert.ok(String(inlineRes.headers['content-disposition']).startsWith('inline;'));
+            assert.ok(String(inlineRes.headers['cache-control']).includes('no-store'));
+
+            const pdfRes = await requestRaw(
+              baseUrl,
+              'GET',
+              `/api/lms/courses/${courseId}/modules/${mod.id}/pdf`,
+              null,
+              authA
+            );
+            assert.equal(pdfRes.status, 200);
+            assert.ok(String(pdfRes.headers['content-type']).includes('application/pdf'));
+            assert.ok(String(pdfRes.headers['content-disposition']).startsWith('attachment;'));
+            assert.equal(pdfRes.buffer.slice(0, 5).toString('utf8'), '%PDF-');
+          } else if (wIdx === 0 && mIdx === 1) {
+            // Verify Module 2 loads its own distinct non-empty PDF
+            const signedRes2 = await requestJson(
+              baseUrl,
+              'GET',
+              `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
+              null,
+              null,
+              authA
+            );
+            assert.equal(signedRes2.status, 200);
+            assert.equal(signedRes2.body.data.module_id, mod.id);
+            assert.equal(signedRes2.body.data.filename, 'FreeCourseHub-Module-2.pdf');
+            const storageResp2 = await fetch(signedRes2.body.data.signed_url);
+            assert.equal(storageResp2.status, 200);
+            const storageBuf2 = Buffer.from(await storageResp2.arrayBuffer());
+            await assertPdfHasNoBlankPages(storageBuf2);
+            assert.notEqual(Buffer.compare(storageBuf2, module1PdfBuf), 0);
+          }
+
+          const qGet = await requestJson(
             baseUrl,
             'GET',
-            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf?inline=1`,
+            `/api/lms/courses/${courseId}/modules/${mod.id}/assessment`,
+            null,
             null,
             authA
           );
-          assert.equal(inlineRes.status, 200);
-          assert.ok(String(inlineRes.headers['content-disposition']).startsWith('inline;'));
-          assert.ok(String(inlineRes.headers['cache-control']).includes('no-store'));
+          assert.equal(qGet.status, 200);
+          assert.equal(qGet.body.data.questions[0].correct_option, undefined, 'Must never leak answer key');
 
-          const pdfRes = await requestRaw(
+          const answers = {};
+          for (const q of qGet.body.data.questions) {
+            const truth = allCorrectQuestions.find((row) => row.id === q.id);
+            answers[q.id] = truth.correct_option;
+          }
+          const qPost = await requestJson(
             baseUrl,
-            'GET',
-            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf`,
+            'POST',
+            `/api/lms/courses/${courseId}/modules/${mod.id}/assessment`,
+            { answers },
             null,
             authA
           );
-          assert.equal(pdfRes.status, 200);
-          assert.ok(String(pdfRes.headers['content-type']).includes('application/pdf'));
-          assert.ok(String(pdfRes.headers['content-disposition']).startsWith('attachment;'));
-          assert.equal(pdfRes.buffer.slice(0, 5).toString('utf8'), '%PDF-');
-        } else if (i === 1) {
-          // Verify unlocked Module 2 loads its OWN distinct signed PDF
-          const signedRes2 = await requestJson(
-            baseUrl,
-            'GET',
-            `/api/lms/courses/${courseId}/modules/${mod.id}/pdf-url`,
-            null,
-            null,
-            authA
-          );
-          assert.equal(signedRes2.status, 200);
-          assert.equal(signedRes2.body.data.module_id, mod.id);
-          assert.equal(signedRes2.body.data.filename, 'FreeCourseHub-Module-2.pdf');
-          const storageResp2 = await fetch(signedRes2.body.data.signed_url);
-          assert.equal(storageResp2.status, 200);
-          const storageBuf2 = Buffer.from(await storageResp2.arrayBuffer());
-          assert.equal(storageBuf2.slice(0, 5).toString('utf8'), '%PDF-');
-          assert.notEqual(Buffer.compare(storageBuf2, module1PdfBuf), 0);
+          assert.equal(qPost.status, 200);
+          assert.equal(qPost.body.data.attempt.passed, true);
         }
 
-        const qGet = await requestJson(
-          baseUrl,
-          'GET',
-          `/api/lms/courses/${courseId}/modules/${mod.id}/assessment`,
-          null,
-          null,
-          authA
-        );
-        assert.equal(qGet.status, 200);
-        assert.equal(qGet.body.data.questions[0].correct_option, undefined, 'Must never leak answer key');
+        // Enforce assignment gate: Week W+1 MUST stay locked before Week W assignment is submitted
+        if (nextWeek && nextWeek.modules?.length > 0) {
+          const blockedNextMod = await requestJson(
+            baseUrl,
+            'GET',
+            `/api/lms/courses/${courseId}/modules/${nextWeek.modules[0].id}`,
+            null,
+            null,
+            authA
+          );
+          assert.equal(blockedNextMod.status, 403);
+          assert.equal(blockedNextMod.body.error.code, 'MODULE_LOCKED');
 
-        const answers = {};
-        for (const q of qGet.body.data.questions) {
-          const truth = allCorrectQuestions.find((row) => row.id === q.id);
-          answers[q.id] = truth.correct_option;
+          const blockedContinue = await requestJson(
+            baseUrl,
+            'POST',
+            `/api/lms/courses/${courseId}/weeks/${week.week_number}/continue`,
+            {},
+            null,
+            authA
+          );
+          assert.equal(blockedContinue.status, 403);
+          assert.equal(blockedContinue.body.error.code, 'ASSIGNMENT_REQUIRED');
         }
-        const qPost = await requestJson(
-          baseUrl,
-          'POST',
-          `/api/lms/courses/${courseId}/modules/${mod.id}/assessment`,
-          { answers },
-          null,
-          authA
-        );
-        assert.equal(qPost.status, 200);
-        assert.equal(qPost.body.data.attempt.passed, true);
-      }
 
-      // Complete all Weekly Assessments & Weekly Assignments
-      for (const week of weeks) {
+        // Complete Weekly Assessment for this week
         const wGet = await requestJson(
           baseUrl,
           'GET',
@@ -607,6 +661,7 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
         assert.equal(wPost.status, 200);
         assert.equal(wPost.body.data.attempt.passed, true);
 
+        // Submit Weekly Assignment
         if (week.assignment) {
           if (week.week_number === 1) {
             const mp = buildMultipartForm(
@@ -629,6 +684,7 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
             );
             assert.equal(subRes.status, 201, JSON.stringify(subRes.body));
             assert.equal(subRes.body.data.submission.status, 'evaluated');
+            assert.ok(subRes.body.message.includes("Great work! You have completed this week's learning."));
 
             const fileDl = await requestRaw(
               baseUrl,
@@ -649,7 +705,23 @@ test('FreeCourse Hub Tasks 3, 4 & 5 REST API', async (t) => {
               authA
             );
             assert.equal(subRes.status, 201);
+            assert.ok(subRes.body.message.includes("Great work! You have completed this week's learning."));
           }
+        }
+
+        // Click "Continue to Next Week" to unlock next week's first module
+        if (nextWeek) {
+          const contRes = await requestJson(
+            baseUrl,
+            'POST',
+            `/api/lms/courses/${courseId}/weeks/${week.week_number}/continue`,
+            {},
+            null,
+            authA
+          );
+          assert.equal(contRes.status, 200, JSON.stringify(contRes.body));
+          assert.equal(contRes.body.data.unlocked_week, nextWeek.week_number);
+          assert.equal(contRes.body.data.unlocked_module.status, 'unlocked');
         }
       }
 

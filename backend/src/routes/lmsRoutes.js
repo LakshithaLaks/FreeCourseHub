@@ -10,6 +10,7 @@ const {
   submitModuleAssessment,
   getWeeklyAssessment,
   submitWeeklyAssessment,
+  continueToNextWeek,
   submitCourseAssignment,
   downloadAssignmentFile,
   getFinalAssessment,
@@ -62,9 +63,10 @@ router.get('/courses/:courseId/modules/:moduleId/pdf', requireAuth, validateCour
 router.get('/courses/:courseId/modules/:moduleId/assessment', requireAuth, validateCourseId, validateModuleId, getModuleAssessment);
 router.post('/courses/:courseId/modules/:moduleId/assessment', requireAuth, validateCourseId, validateModuleId, submitModuleAssessment);
 
-// Protected weekly assessments
+// Protected weekly assessments & next-week progression
 router.get('/courses/:courseId/weeks/:weekNumber/assessment', requireAuth, validateCourseId, getWeeklyAssessment);
 router.post('/courses/:courseId/weeks/:weekNumber/assessment', requireAuth, validateCourseId, submitWeeklyAssessment);
+router.post('/courses/:courseId/weeks/:weekNumber/continue', requireAuth, validateCourseId, continueToNextWeek);
 
 // Protected assignments
 router.post(

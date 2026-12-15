@@ -1,11 +1,49 @@
 (() => {
-  const { escapeHtml, initThemeToggle, syncNavbarAuth, redirectIfAuthenticated } = window.AppUI;
+  const { escapeHtml, initThemeToggle, syncNavbarAuth, redirectIfAuthenticated, evaluatePasswordStrength } =
+    window.AppUI;
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const errorBox = document.getElementById('auth-error');
   const errorText = document.getElementById('auth-error-text');
   const successBox = document.getElementById('auth-success');
+
+  function bindPasswordStrengthMeter(inputEl, meterEl) {
+    if (!inputEl || !meterEl) return;
+
+    const renderMeter = () => {
+      const value = inputEl.value;
+      if (!value) {
+        meterEl.classList.add('hidden');
+        meterEl.innerHTML = '';
+        return;
+      }
+
+      const result = evaluatePasswordStrength(value);
+      const widthPct = Math.max(20, Math.round((result.score / 5) * 100));
+
+      meterEl.classList.remove('hidden');
+      meterEl.innerHTML = `
+        <div class="password-meter-header">
+          <span>Password Strength:</span>
+          <strong class="strength-label strength-${result.colorClass}">${result.level}</strong>
+        </div>
+        <div class="password-meter-track">
+          <div class="password-meter-fill strength-${result.colorClass}" style="width:${widthPct}%"></div>
+        </div>
+        <ul class="password-criteria-list">
+          <li class="${result.checks.length ? 'met' : ''}">At least 8 characters</li>
+          <li class="${result.checks.upper ? 'met' : ''}">Uppercase letter (A–Z)</li>
+          <li class="${result.checks.lower ? 'met' : ''}">Lowercase letter (a–z)</li>
+          <li class="${result.checks.number ? 'met' : ''}">Number (0–9)</li>
+          <li class="${result.checks.special ? 'met' : ''}">Special character (!@#$...)</li>
+        </ul>
+      `;
+    };
+
+    inputEl.addEventListener('input', renderMeter);
+    inputEl.addEventListener('focus', renderMeter);
+  }
 
   function showError(message, details = []) {
     if (successBox) successBox.classList.add('hidden');
@@ -28,6 +66,7 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const pendingEnrollId = urlParams.get('enroll');
+  const sessionReason = urlParams.get('reason');
 
   // Preserve ?enroll=<courseId> when switching between Login and Sign Up pages
   if (pendingEnrollId) {
@@ -44,24 +83,27 @@
         await window.CourseApi.enrollCourse(pendingEnrollId);
       } catch (err) {
         if (err.code !== 'ALREADY_ENROLLED') {
-          window.location.href = `./courses.html`;
+          window.location.replace('./courses.html');
           return;
         }
       }
-      window.location.href = `./course-dashboard.html?courseId=${encodeURIComponent(pendingEnrollId)}`;
+      window.location.replace(`./course-dashboard.html?courseId=${encodeURIComponent(pendingEnrollId)}`);
       return;
     }
 
     const rawRedirect = urlParams.get('redirect');
     if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')) {
-      window.location.href = `.${rawRedirect}`;
+      window.location.replace(`.${rawRedirect}`);
       return;
     }
-    window.location.href = './dashboard.html';
+    window.location.replace('./dashboard.html');
   }
 
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
+    if (sessionReason === 'session_expired') {
+      showError('Your session has expired or ended. Please log in again to continue.');
+    }
     if (!pendingEnrollId) {
       redirectIfAuthenticated();
     }
@@ -98,6 +140,11 @@
 
   const signupForm = document.getElementById('signup-form');
   if (signupForm) {
+    bindPasswordStrengthMeter(
+      document.getElementById('signup-password'),
+      document.getElementById('signup-strength-meter')
+    );
+
     if (!pendingEnrollId) {
       redirectIfAuthenticated();
     }
@@ -111,10 +158,13 @@
       const confirm = document.getElementById('signup-confirm').value;
       const submitBtn = document.getElementById('signup-submit-btn');
 
+      const strength = evaluatePasswordStrength(password);
       const errs = [];
       if (full_name.length < 2) errs.push('Full name must be at least 2 characters.');
       if (!email || !EMAIL_REGEX.test(email)) errs.push('Please enter a valid email address.');
-      if (password.length < 6) errs.push('Password must be at least 6 characters long.');
+      if (!strength.valid) {
+        errs.push(`Password must contain ${strength.missingMessages.join(', ')}.`);
+      }
       if (password !== confirm) errs.push('Passwords do not match.');
       if (errs.length > 0) {
         showError('Please fix the following errors:', errs);
@@ -150,6 +200,11 @@
       document.getElementById('recovery-subtitle').textContent =
         'Enter your new password below to complete account recovery.';
 
+      bindPasswordStrengthMeter(
+        document.getElementById('reset-password'),
+        document.getElementById('reset-strength-meter')
+      );
+
       resetForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         errorBox?.classList.add('hidden');
@@ -158,8 +213,11 @@
         const confirm = document.getElementById('reset-confirm').value;
         const submitBtn = document.getElementById('reset-submit-btn');
 
+        const strength = evaluatePasswordStrength(new_password);
         const errs = [];
-        if (new_password.length < 6) errs.push('New password must be at least 6 characters long.');
+        if (!strength.valid) {
+          errs.push(`New password must contain ${strength.missingMessages.join(', ')}.`);
+        }
         if (new_password !== confirm) errs.push('Passwords do not match.');
         if (errs.length > 0) {
           showError('Please fix the following errors:', errs);

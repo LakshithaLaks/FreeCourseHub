@@ -24,6 +24,26 @@ function validateEmailField(value, errors) {
   return normalized;
 }
 
+function validateStrongPassword(password, fieldName, label, errors) {
+  if (typeof password !== 'string' || password.length === 0) {
+    errors.push({ field: fieldName, message: `${label} is required.` });
+    return;
+  }
+  const missing = [];
+  if (password.length < 8) missing.push('at least 8 characters');
+  if (!/[A-Z]/.test(password)) missing.push('an uppercase letter');
+  if (!/[a-z]/.test(password)) missing.push('a lowercase letter');
+  if (!/[0-9]/.test(password)) missing.push('a number');
+  if (!/[^A-Za-z0-9]/.test(password)) missing.push('a special character');
+
+  if (missing.length > 0) {
+    errors.push({
+      field: fieldName,
+      message: `${label} must include ${missing.join(', ')}.`,
+    });
+  }
+}
+
 function validateSignupPayload(req, _res, next) {
   if (!ensureObjectBody(req, next)) return;
   const { full_name, email, password } = req.body;
@@ -38,9 +58,7 @@ function validateSignupPayload(req, _res, next) {
 
   const cleanEmail = validateEmailField(email, errors);
 
-  if (typeof password !== 'string' || password.length < 6) {
-    errors.push({ field: 'password', message: 'Password must be at least 6 characters long.' });
-  }
+  validateStrongPassword(password, 'password', 'Password', errors);
 
   if (errors.length > 0) {
     return next(new AppError('Validation failed. Please check your signup details.', 400, 'VALIDATION_ERROR', errors));
@@ -89,9 +107,7 @@ function validateResetPasswordPayload(req, _res, next) {
   if (typeof access_token !== 'string' || access_token.trim().length === 0) {
     errors.push({ field: 'access_token', message: 'Recovery token is required.' });
   }
-  if (typeof new_password !== 'string' || new_password.length < 6) {
-    errors.push({ field: 'new_password', message: 'New password must be at least 6 characters long.' });
-  }
+  validateStrongPassword(new_password, 'new_password', 'New password', errors);
 
   if (errors.length > 0) {
     return next(new AppError('Validation failed. Please check your password reset input.', 400, 'VALIDATION_ERROR', errors));

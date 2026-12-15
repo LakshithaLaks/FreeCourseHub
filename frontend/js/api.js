@@ -7,6 +7,19 @@ const API_ROOT =
   (isLocalHost ? 'http://localhost:5000/api' : 'https://freecoursehub.onrender.com/api');
 
 const SESSION_STORAGE_KEY = 'freecourse_hub_auth_session';
+const PROTECTED_PAGE_PATHS = ['dashboard.html', 'course-dashboard.html', 'profile.html'];
+
+function isProtectedPage() {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase();
+  return PROTECTED_PAGE_PATHS.some((p) => path.endsWith(`/${p}`) || path.endsWith(p));
+}
+
+function redirectToLoginOnExpiry() {
+  if (typeof window === 'undefined' || !isProtectedPage()) return;
+  const target = encodeURIComponent(window.location.pathname + window.location.search);
+  window.location.replace(`./login.html?reason=session_expired&redirect=${target}`);
+}
 
 class ApiError extends Error {
   constructor(message, status = 500, code = 'API_ERROR', details = null) {
@@ -20,7 +33,9 @@ class ApiError extends Error {
 
 function readStoredSession() {
   try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    // Ensure legacy persistent localStorage tokens are always purged
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -28,11 +43,13 @@ function readStoredSession() {
 }
 
 function saveStoredSession(sessionData) {
-  localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
+  localStorage.removeItem(SESSION_STORAGE_KEY);
+  sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
 }
 
 function clearStoredSession() {
   localStorage.removeItem(SESSION_STORAGE_KEY);
+  sessionStorage.removeItem(SESSION_STORAGE_KEY);
 }
 
 async function tryRefreshSession() {
@@ -102,6 +119,8 @@ async function request(url, options = {}, { retryOn401 = true, isFormData = fals
     if (refreshed?.session?.access_token) {
       return request(url, options, { retryOn401: false, isFormData });
     }
+    clearStoredSession();
+    redirectToLoginOnExpiry();
   }
 
   let payload = null;
@@ -142,6 +161,9 @@ async function fetchProtectedResponse(url, options = {}) {
     const refreshed = await tryRefreshSession();
     if (refreshed?.session?.access_token) {
       response = await doFetch(refreshed.session.access_token);
+    } else {
+      clearStoredSession();
+      redirectToLoginOnExpiry();
     }
   }
 
@@ -339,6 +361,13 @@ window.CourseApi = {
     return request(
       `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/weeks/${encodeURIComponent(weekNumber)}/assessment`,
       { method: 'POST', body: JSON.stringify({ answers }) }
+    );
+  },
+
+  async continueToNextWeek(courseId, weekNumber) {
+    return request(
+      `${API_ROOT}/lms/courses/${encodeURIComponent(courseId)}/weeks/${encodeURIComponent(weekNumber)}/continue`,
+      { method: 'POST' }
     );
   },
 
